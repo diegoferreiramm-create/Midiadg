@@ -14,44 +14,53 @@ let messaging = null;
 const vapidKey = "BJQXCKiHjbjZtvBdbOWGRCZkAtkN7rUM3ItbQS8gAwbZhrUJL3F-KFbwV8XloJTVKICpfo0yt0exphTf7HwL8XY";
 let processandoConsulta = false;
 
-try {
-    if (typeof firebase !== 'undefined') {
-        if (!firebase.apps.length) {
-            firebase.initializeApp(firebaseConfig);
+function inicializarFirebaseMessaging() {
+    try {
+        if (typeof firebase !== 'undefined') {
+            if (!firebase.apps.length) {
+                firebase.initializeApp(firebaseConfig);
+            }
+            if (!messaging && typeof firebase.messaging === 'function') {
+                messaging = firebase.messaging();
+            }
         }
-        if (typeof firebase.messaging === 'function') {
-            messaging = firebase.messaging();
-        }
+    } catch (firebaseInitErr) {
+        console.warn("⚠️ Firebase Messaging não disponível neste ambiente:", firebaseInitErr);
+        messaging = null;
     }
-} catch (firebaseInitErr) {
-    console.warn("⚠️ Firebase Messaging não disponível neste ambiente:", firebaseInitErr);
-    messaging = null;
 }
+
+inicializarFirebaseMessaging();
 
 // ==================== POP-UP E FUNÇÃO DE PUSH ====================
 function pedirPermissaoComPopup() {
     return new Promise((resolve) => {
-        if (typeof Notification === 'undefined' || !messaging) {
+        if (typeof Notification === 'undefined') {
             resolve(false);
-            return;
-        }
-
-        if (Notification.permission === 'granted') {
-            resolve(true);
             return;
         }
 
         const anterior = document.getElementById('popupNotificacaoSimples');
         if (anterior) anterior.remove();
 
+        const jaPermitido = Notification.permission === 'granted';
+        const jaNegado = Notification.permission === 'denied';
+
         const box = document.createElement('div');
         box.id = 'popupNotificacaoSimples';
-        box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:99999;padding:16px;';
+        box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:999999;padding:16px;';
 
         box.innerHTML = `
-            <div style="background:#fff;color:#111;max-width:360px;width:100%;border-radius:14px;padding:20px;text-align:center;box-shadow:0 15px 40px rgba(0,0,0,0.3);font-family:sans-serif;">
-                <h3 style="margin:0 0 8px 0;font-size:1.1rem;">🔔 Ativar notificações?</h3>
-                <p style="margin:0 0 16px 0;font-size:0.9rem;color:#444;">Clique em <strong>OK</strong> para autorizar as notificações neste aparelho.</p>
+            <div style="background:#fff;color:#111;max-width:360px;width:100%;border-radius:14px;padding:20px;text-align:center;box-shadow:0 15px 40px rgba(0,0,0,0.35);font-family:sans-serif;">
+                <h3 style="margin:0 0 8px 0;font-size:1.1rem;">🔔 Notificações no aparelho</h3>
+                <p style="margin:0 0 16px 0;font-size:0.9rem;color:#444;">
+                    ${jaNegado
+                        ? 'As notificações estão bloqueadas no navegador para este site. Toque em <strong>OK</strong> para continuar a consulta.'
+                        : jaPermitido
+                            ? 'As notificações já estão ativas neste aparelho. Clique em <strong>OK</strong> para atualizar seu registro e consultar.'
+                            : 'Clique em <strong>OK</strong> para autorizar as notificações neste aparelho.'
+                    }
+                </p>
                 <div style="display:flex;gap:10px;">
                     <button type="button" id="btnCancelarNotif" style="flex:1;padding:10px;border:1px solid #ccc;background:#f5f5f5;color:#333;border-radius:8px;font-weight:600;cursor:pointer;">Cancelar</button>
                     <button type="button" id="btnOkNotif" style="flex:1;padding:10px;border:none;background:#16a34a;color:#fff;border-radius:8px;font-weight:700;cursor:pointer;">OK</button>
@@ -69,6 +78,14 @@ function pedirPermissaoComPopup() {
         document.getElementById('btnOkNotif').addEventListener('click', async () => {
             box.remove();
             try {
+                if (Notification.permission === 'granted') {
+                    resolve(true);
+                    return;
+                }
+                if (Notification.permission === 'denied') {
+                    resolve(false);
+                    return;
+                }
                 const perm = await Notification.requestPermission();
                 resolve(perm === 'granted');
             } catch (e) {
@@ -92,10 +109,12 @@ async function obterServiceWorkerAtivo() {
 
 async function registrarPush(cpfDoAluno) {
     try {
-        if (!messaging || typeof Notification === 'undefined') return;
+        inicializarFirebaseMessaging();
+        if (typeof Notification === 'undefined') return;
 
         const aceitou = await pedirPermissaoComPopup();
         if (!aceitou || Notification.permission !== 'granted') return;
+        if (!messaging) return;
 
         const swReg = await obterServiceWorkerAtivo();
         const tokenOptions = swReg
