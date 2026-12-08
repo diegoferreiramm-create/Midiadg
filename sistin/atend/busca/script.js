@@ -1,4 +1,5 @@
 const SCRIPT_URL = 'https://proxy-cors.diegoferreira-mm.workers.dev';
+
 // ==================== CONFIGURAÇÃO DO FIREBASE ====================
 const firebaseConfig = {
     apiKey: "AIzaSyC1QQRli6O-VUOvVbfcTZLkKqppX7EU6tI",
@@ -14,6 +15,26 @@ if (typeof firebase !== 'undefined' && !firebase.apps.length) {
 }
 const messaging = firebase.messaging();
 const vapidKey = "BJQXCKiHjbjZtvBdbOWGRCZkAtkN7rUM3ItbQS8gAwbZhrUJL3F-KFbwV8XloJTVKICpfo0yt0exphTf7HwL8XY";
+
+// ==================== FUNÇÃO DE PUSH ====================
+async function registrarPush(cpfDoAluno) {
+    try {
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') return;
+        
+        const currentToken = await messaging.getToken({ vapidKey: vapidKey });
+        if (currentToken) {
+            console.log("Token gerado:", currentToken);
+            const urlFinal = `${SCRIPT_URL}?action=salvarTokenPush&cpf=${cpfDoAluno}&token=${currentToken}`;
+            const response = await fetch(urlFinal);
+            const data = await response.json();
+            if (data.success) console.log("✅ Token salvo na coluna AB!");
+            else console.error("❌ Erro ao salvar token:", data.erro);
+        }
+    } catch (err) {
+        console.error("❌ Erro no processo de push:", err);
+    }
+}
 
 // ==================== FUNÇÕES GLOBAIS DE FORMATAÇÃO ====================
 function formatarCPF(cpf) {
