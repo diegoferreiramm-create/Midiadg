@@ -1,3 +1,53 @@
+// =========================================================================
+// CONFIGURAÇÃO DO FIREBASE (PUSH NOTIFICATION)
+// =========================================================================
+const firebaseConfig = {
+    apiKey: "AIzaSyC1QQRli6O-VUOvVbfcTZLkKqppX7EU6tI",
+    authDomain: "meu-mini-sistema-push.firebaseapp.com",
+    projectId: "meu-mini-sistema-push",
+    storageBucket: "meu-mini-sistema-push.firebasestorage.app",
+    messagingSenderId: "823838883672",
+    appId: "1:823838883672:web:9f9db81040e4960c6eef2d"
+};
+
+if (typeof firebase !== 'undefined' && !firebase.apps.length) {
+    firebase.initializeApp(firebaseConfig);
+}
+const messaging = firebase.messaging();
+
+// ⚠️ COLE A SUA CHAVE VAPID AQUI (aquela que começa com BJQXC...)
+const vapidKey = "BJQXCKiHjbjZtvBdbOWGRCZkAtkN7rUM3ItbQS8gAwbZhrUJL3F-KFbwV8XloJTVKICpfo0yt0exphTf7HwL8XY";
+
+// Função que pede permissão e envia o token para o Apps Script
+async function registrarPush(cpfDoAluno) {
+    try {
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') {
+            console.log("Permissão de notificação negada.");
+            return;
+        }
+        
+        const currentToken = await messaging.getToken({ vapidKey: vapidKey });
+        if (currentToken) {
+            console.log("Token gerado:", currentToken);
+            
+            // Envia para o Apps Script usando o seu Worker como ponte
+            const urlFinal = `${SCRIPT_URL}?action=salvarTokenPush&cpf=${cpfDoAluno}&token=${currentToken}`;
+            
+            const response = await fetch(urlFinal);
+            const data = await response.json();
+            
+            if (data.success) {
+                console.log("✅ Token salvo na coluna AB!");
+            } else {
+                console.error("❌ Erro ao salvar token:", data.erro);
+            }
+        }
+    } catch (err) {
+        console.error("❌ Erro no processo de push:", err);
+    }
+}
+
 // ==================== FUNÇÕES GLOBAIS DE FORMATAÇÃO ====================
 function formatarCPF(cpf) {
     if (!cpf) return '---';
@@ -798,8 +848,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const cpfInput = document.getElementById('cpf');
     const btnFechar = document.getElementById('btnFechar');
     const dataInput = document.getElementById('dataNascimento');
+    
     if (dataInput) {
-        // Para PC e celular
         dataInput.addEventListener('input', function(e) {
             let valor = e.target.value;
             let apenasNumeros = valor.replace(/\D/g, '');
@@ -808,7 +858,6 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
         
-        // Especificamente para celular
         dataInput.addEventListener('keyup', function(e) {
             let valor = e.target.value;
             let apenasNumeros = valor.replace(/\D/g, '');
@@ -835,6 +884,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 showToast('CPF deve ter 11 dígitos', 'error');
                 return;
             }
+            
+            // 🚀 AQUI ESTÁ A CHAMADA DO PUSH QUE VOCÊ PEDIU
+            registrarPush(cpfLimpo);
             
             hideResult();
             showLoading();
