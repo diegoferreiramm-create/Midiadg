@@ -1,3 +1,19 @@
+// ==================== CONFIGURAÇÃO DO FIREBASE ====================
+const firebaseConfig = {
+    apiKey: "AIzaSyC1QQRli6O-VUOvVbfcTZLkKqppX7EU6tI",
+    authDomain: "meu-mini-sistema-push.firebaseapp.com",
+    projectId: "meu-mini-sistema-push",
+    storageBucket: "meu-mini-sistema-push.firebasestorage.app",
+    messagingSenderId: "823838883672",
+    appId: "1:823838883672:web:9f9db81040e4960c6eef2d"
+};
+
+if (typeof firebase !== 'undefined' && !firebase.apps.length) {
+    firebase.initializeApp(firebaseConfig);
+}
+const messaging = firebase.messaging();
+const vapidKey = "BJQXCKiHjbjZtvBdbOWGRCZkAtkN7rUM3ItbQS8gAwbZhrUJL3F-KFbwV8XloJTVKICpfo0yt0exphTf7HwL8XY";
+
 // ==================== FUNÇÕES GLOBAIS DE FORMATAÇÃO ====================
 function formatarCPF(cpf) {
     if (!cpf) return '---';
