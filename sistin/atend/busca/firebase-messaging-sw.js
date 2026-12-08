@@ -15,10 +15,10 @@ const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
     console.log('[firebase-messaging-sw.js] Mensagem recebida: ', payload);
-    const notificationTitle = payload.notification.title;
+    const notificationTitle = (payload.notification && payload.notification.title) || 'Atualização na sua Carteira!';
     const notificationOptions = {
-        body: payload.notification.body,
-        icon: 'https://www.midiadg.com.br/imag/logo_asesc.jpeg' // Opcional: sua logo
+        body: (payload.notification && payload.notification.body) || 'Há uma nova atualização no seu cadastro.',
+        icon: 'https://www.midiadg.com.br/imag/logo_asesc.jpeg'
     };
-    self.registration.showNotification(notificationTitle, notificationOptions);
+    return self.registration.showNotification(notificationTitle, notificationOptions);
 });
