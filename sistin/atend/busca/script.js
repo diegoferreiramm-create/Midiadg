@@ -13,7 +13,6 @@ const firebaseConfig = {
 let messaging = null;
 const vapidKey = "BJQXCKiHjbjZtvBdbOWGRCZkAtkN7rUM3ItbQS8gAwbZhrUJL3F-KFbwV8XloJTVKICpfo0yt0exphTf7HwL8XY";
 let processandoConsulta = false;
-let notificacaoAutorizada = false;
 
 try {
     if (typeof firebase !== 'undefined') {
@@ -29,114 +28,57 @@ try {
     messaging = null;
 }
 
-// ==================== BLOQUEIO OBRIGATÓRIO DE NOTIFICAÇÃO AO ABRIR ====================
-function atualizarEstadoBloqueioConsulta(liberado) {
-    notificacaoAutorizada = Boolean(liberado);
-    const searchForm = document.getElementById('searchForm');
-    if (!searchForm) return;
-
-    const campos = searchForm.querySelectorAll('input, button, select, textarea');
-    campos.forEach((el) => {
-        el.disabled = !notificacaoAutorizada;
-    });
-    searchForm.style.opacity = notificacaoAutorizada ? '1' : '0.45';
-    searchForm.style.pointerEvents = notificacaoAutorizada ? 'auto' : 'none';
-}
-
-function exibirBloqueioObrigatorioNotificacoes() {
+// ==================== POP-UP E FUNÇÃO DE PUSH ====================
+function pedirPermissaoComPopup() {
     return new Promise((resolve) => {
-        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-            atualizarEstadoBloqueioConsulta(true);
+        if (typeof Notification === 'undefined' || !messaging) {
+            resolve(false);
+            return;
+        }
+
+        if (Notification.permission === 'granted') {
             resolve(true);
             return;
         }
 
-        atualizarEstadoBloqueioConsulta(false);
+        const anterior = document.getElementById('popupNotificacaoSimples');
+        if (anterior) anterior.remove();
 
-        const existente = document.getElementById('bloqueioObrigatorioPush');
-        if (existente) existente.remove();
+        const box = document.createElement('div');
+        box.id = 'popupNotificacaoSimples';
+        box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:99999;padding:16px;';
 
-        const bloqueadoNoNavegador = typeof Notification !== 'undefined' && Notification.permission === 'denied';
-
-        const overlay = document.createElement('div');
-        overlay.id = 'bloqueioObrigatorioPush';
-        overlay.style.cssText = [
-            'position:fixed',
-            'inset:0',
-            'background:rgba(15,23,42,0.88)',
-            'backdrop-filter:blur(3px)',
-            'display:flex',
-            'align-items:center',
-            'justify-content:center',
-            'z-index:999999',
-            'padding:16px'
-        ].join(';');
-
-        overlay.innerHTML = `
-            <div style="background:#ffffff;color:#111827;max-width:410px;width:100%;border-radius:18px;padding:24px;box-shadow:0 25px 65px rgba(0,0,0,0.45);text-align:center;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-                <div style="font-size:2.6rem;margin-bottom:10px;">🔔</div>
-                <h3 style="margin:0 0 10px 0;font-size:1.2rem;color:#0f172a;">Permissão de Notificação Obrigatória</h3>
-                <p id="textoBloqueioPush" style="margin:0 0 18px 0;font-size:0.92rem;line-height:1.5;color:#374151;">
-                    ${bloqueadoNoNavegador
-                        ? 'As notificações estão bloqueadas para este site no navegador. Abra as configurações do site na barra de endereço, mude <strong>Notificações</strong> para <strong>Permitir</strong> e clique em <strong>Autorizar Notificações</strong> para liberar a consulta.'
-                        : 'Para consultar os dados, é obrigatório aceitar e ativar as notificações neste aparelho. Clique em <strong>Autorizar Notificações</strong>.'
-                    }
-                </p>
-                <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-                    <button type="button" id="btnFecharSemAutorizar" style="flex:1;min-width:130px;padding:12px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;border-radius:10px;font-weight:600;cursor:pointer;">
-                        Fechar / Bloquear
-                    </button>
-                    <button type="button" id="btnAutorizarPushObrigatorio" style="flex:1.4;min-width:160px;padding:12px;border:none;background:#16a34a;color:#ffffff;border-radius:10px;font-weight:700;cursor:pointer;">
-                        Autorizar Notificações
-                    </button>
+        box.innerHTML = `
+            <div style="background:#fff;color:#111;max-width:360px;width:100%;border-radius:14px;padding:20px;text-align:center;box-shadow:0 15px 40px rgba(0,0,0,0.3);font-family:sans-serif;">
+                <h3 style="margin:0 0 8px 0;font-size:1.1rem;">🔔 Ativar notificações?</h3>
+                <p style="margin:0 0 16px 0;font-size:0.9rem;color:#444;">Clique em <strong>OK</strong> para autorizar as notificações neste aparelho.</p>
+                <div style="display:flex;gap:10px;">
+                    <button type="button" id="btnCancelarNotif" style="flex:1;padding:10px;border:1px solid #ccc;background:#f5f5f5;color:#333;border-radius:8px;font-weight:600;cursor:pointer;">Cancelar</button>
+                    <button type="button" id="btnOkNotif" style="flex:1;padding:10px;border:none;background:#16a34a;color:#fff;border-radius:8px;font-weight:700;cursor:pointer;">OK</button>
                 </div>
             </div>
         `;
 
-        document.body.appendChild(overlay);
+        document.body.appendChild(box);
 
-        const btnFechar = document.getElementById('btnFecharSemAutorizar');
-        const btnAutorizar = document.getElementById('btnAutorizarPushObrigatorio');
-        const textoEl = document.getElementById('textoBloqueioPush');
-
-        btnFechar.addEventListener('click', () => {
-            atualizarEstadoBloqueioConsulta(false);
-            if (textoEl) {
-                textoEl.innerHTML = '<strong style="color:#dc2626;">Consulta bloqueada:</strong> você precisa permitir as notificações no navegador para consultar.';
-            }
+        document.getElementById('btnCancelarNotif').addEventListener('click', () => {
+            box.remove();
+            resolve(false);
         });
 
-        btnAutorizar.addEventListener('click', async () => {
+        document.getElementById('btnOkNotif').addEventListener('click', async () => {
+            box.remove();
             try {
-                if (typeof Notification === 'undefined') {
-                    atualizarEstadoBloqueioConsulta(false);
-                    return;
-                }
-
-                let permissao = Notification.permission;
-                if (permissao !== 'granted') {
-                    permissao = await Notification.requestPermission();
-                }
-
-                if (permissao === 'granted') {
-                    atualizarEstadoBloqueioConsulta(true);
-                    overlay.remove();
-                    resolve(true);
-                } else {
-                    atualizarEstadoBloqueioConsulta(false);
-                    if (textoEl) {
-                        textoEl.innerHTML = '<strong style="color:#dc2626;">Permissão não concedida.</strong> Ative as notificações nas configurações do navegador e clique novamente em <strong>Autorizar Notificações</strong> para liberar a consulta.';
-                    }
-                }
-            } catch (err) {
-                console.error("❌ Erro ao solicitar permissão de notificação:", err);
-                atualizarEstadoBloqueioConsulta(false);
+                const perm = await Notification.requestPermission();
+                resolve(perm === 'granted');
+            } catch (e) {
+                console.error("❌ Erro ao pedir permissão:", e);
+                resolve(false);
             }
         });
     });
 }
 
-// ==================== FUNÇÃO DE PUSH ====================
 async function obterServiceWorkerAtivo() {
     if (!('serviceWorker' in navigator)) return null;
     try {
@@ -150,12 +92,10 @@ async function obterServiceWorkerAtivo() {
 
 async function registrarPush(cpfDoAluno) {
     try {
-        if (!messaging || typeof Notification === 'undefined') return false;
+        if (!messaging || typeof Notification === 'undefined') return;
 
-        if (Notification.permission !== 'granted') {
-            const liberado = await exibirBloqueioObrigatorioNotificacoes();
-            if (!liberado) return false;
-        }
+        const aceitou = await pedirPermissaoComPopup();
+        if (!aceitou || Notification.permission !== 'granted') return;
 
         const swReg = await obterServiceWorkerAtivo();
         const tokenOptions = swReg
@@ -174,10 +114,8 @@ async function registrarPush(cpfDoAluno) {
                 console.warn("⚠️ Resposta ao salvar token:", data);
             }
         }
-        return true;
     } catch (err) {
         console.error("❌ Erro no processo de push:", err);
-        return false;
     }
 }
 
@@ -193,11 +131,9 @@ function formatarCPF(cpf) {
  
 function formatarDataInput(data) {
     if (!data) return '';
-    // Remove tudo que não é número
     let numeros = data.toString().replace(/\D/g, '');
     if (numeros.length > 8) numeros = numeros.slice(0, 8);
     
-    // Aplica as barras
     if (numeros.length >= 5) {
         return numeros.slice(0, 2) + '/' + numeros.slice(2, 4) + '/' + numeros.slice(4, 8);
     } else if (numeros.length >= 3) {
@@ -220,9 +156,6 @@ function formatarData(data) {
     }
     return data;
 }
-
-// URL para BUSCA (GET) e ENVIO (POST) - TUDO pelo Worker
-
 
 // ==================== FUNÇÕES DE INTERFACE ====================
 
@@ -269,7 +202,6 @@ async function buscarDados(cpf, dataNasc) {
     console.log('Buscando via Worker:', SCRIPT_URL);
     
     try {
-        // ✅ ADICIONA O action=buscarCarteiraPorCPFeData
         const urlGet = `${SCRIPT_URL}?cpf=${encodeURIComponent(cpfLimpo)}&dataNascimento=${encodeURIComponent(dataNasc)}&action=buscarCarteiraPorCPFeData`;
         console.log('URL:', urlGet);
         
@@ -289,6 +221,7 @@ async function buscarDados(cpf, dataNasc) {
         throw error;
     }
 }
+
 // ==================== EXIBIR RESULTADO (CORRIGIDA) ====================
 
 function exibirResultado(result) {
@@ -352,13 +285,12 @@ function exibirResultado(result) {
     
     if (statusIndeferido) {
         document.getElementById('btnEnviarDocs')?.addEventListener('click', () => {
-            // GARANTE QUE O MOTIVO VAI JUNTO
             const dadosCompletos = {
                 cpf: d.cpf || '',
                 nome: d.nome || '',
                 status: d.status || '',
                 nascimento: d.nascimento || '',
-                motivo: d.motivo || '' // <--- GARANTE O MOTIVO
+                motivo: d.motivo || ''
             };
             abrirFormularioDocumentos(dadosCompletos);
         });
@@ -402,7 +334,6 @@ function escreverNaNovaAba(novaAba, result) {
         return value;
     };
     
-    // Verifica se o status é indeferido
     const statusIndeferido = d.status === 'Solicitação Indeferida pela ARCE' || 
                               d.status === 'Solicitação Indeferida na Entidade Estudantil';
     
@@ -465,11 +396,9 @@ function escreverNaNovaAba(novaAba, result) {
             </div>
             
             <script>
-                // Adiciona event listener para o botão de enviar documentos
                 const btnEnviar = document.getElementById('btnEnviarDocsNovaAba');
                 if (btnEnviar) {
                     btnEnviar.addEventListener('click', function() {
-                        // Fecha a aba atual e abre o formulário
                         window.close();
                         window.opener.abrirFormularioDocumentos(${JSON.stringify(d)});
                     });
@@ -489,12 +418,11 @@ function abrirFormularioDocumentos(dadosUsuario) {
                 '&nome=' + encodeURIComponent(dadosUsuario.nome || '') + 
                 '&status=' + encodeURIComponent(dadosUsuario.status || '') + 
                 '&nascimento=' + encodeURIComponent(dadosUsuario.nascimento || '') +
-                '&motivo=' + encodeURIComponent(dadosUsuario.motivo || ''); // <--- ADICIONADO
+                '&motivo=' + encodeURIComponent(dadosUsuario.motivo || '');
     window.open(url, '_blank');
 }
 
 function gerarHTMLFormularioOriginal(dadosUsuario) {
-    // TODO o seu HTML original, apenas com um botão de fechar adicionado
     return `
         <!DOCTYPE html>
         <html>
@@ -807,7 +735,6 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                     let stream = null;
                     let selfieTirada = false;
                     
-                    // Verificar menor de idade
                     const nascimento = '${dadosUsuario.nascimento}';
                     let anoNasc = 0;
                     if (nascimento.includes('/')) {
@@ -915,14 +842,6 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                             return;
                         }
                         
-                        const dados = {
-                            cpf: '${dadosUsuario.cpf}',
-                            nome: '${dadosUsuario.nome}',
-                            status: '${dadosUsuario.status}',
-                            selfie: selfieInput.value || '',
-                            arquivos: arquivos
-                        };
-                        
                         try {
                             const dadosEnvio = {
                                 acao: 'enviar_documentos',
@@ -935,7 +854,7 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
 
                             const resp = await fetch('${SCRIPT_URL}', {
                                 method: 'POST',
-                                mode: 'cors',  // 👈 ADICIONE ESTA LINHA
+                                mode: 'cors',
                                 headers: { 'Content-Type': 'application/json' },
                                 body: JSON.stringify(dadosEnvio)
                             });
@@ -961,18 +880,13 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
 
 // ==================== EVENTOS ====================
 
-document.addEventListener('DOMContentLoaded', async function() {
+document.addEventListener('DOMContentLoaded', function() {
     const searchForm = document.getElementById('searchForm');
     const cpfInput = document.getElementById('cpf');
     const btnFechar = document.getElementById('btnFechar');
     const dataInput = document.getElementById('dataNascimento');
 
-    // Já bloqueia o formulário ao abrir e exige permissão de notificação
-    atualizarEstadoBloqueioConsulta(false);
-    await exibirBloqueioObrigatorioNotificacoes();
-
     if (dataInput) {
-        // Para PC e celular
         dataInput.addEventListener('input', function(e) {
             let valor = e.target.value;
             let apenasNumeros = valor.replace(/\D/g, '');
@@ -981,7 +895,6 @@ document.addEventListener('DOMContentLoaded', async function() {
             }
         });
         
-        // Especificamente para celular
         dataInput.addEventListener('keyup', function(e) {
             let valor = e.target.value;
             let apenasNumeros = valor.replace(/\D/g, '');
@@ -996,13 +909,6 @@ document.addEventListener('DOMContentLoaded', async function() {
             e.preventDefault();
 
             if (processandoConsulta) return;
-
-            if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
-                atualizarEstadoBloqueioConsulta(false);
-                showToast('Permita as notificações para realizar a consulta.', 'error');
-                await exibirBloqueioObrigatorioNotificacoes();
-                return;
-            }
             
             const cpfValue = cpfInput ? cpfInput.value : '';
             const dataNascValue = dataInput ? dataInput.value : '';
@@ -1020,11 +926,11 @@ document.addEventListener('DOMContentLoaded', async function() {
 
             processandoConsulta = true;
             
-            hideResult();
-            showLoading();
-            
             try {
                 await registrarPush(cpfLimpo);
+
+                hideResult();
+                showLoading();
 
                 const resultado = await buscarDados(cpfLimpo, dataNascValue);
                 exibirResultado(resultado);
@@ -1065,7 +971,4 @@ document.addEventListener('DOMContentLoaded', async function() {
 });
 ```[cite: 2, 3]
 
-### O que acontece na prática
-* **Ao abrir a página:** o formulário fica bloqueado (`disabled` e opaco) e o aviso de permissão de notificação aparece na tela[cite: 2, 3].
-* **Se a pessoa não permitir ou clicar em *Fechar / Bloquear*:** a consulta continua bloqueada e exibe aviso de que a permissão é obrigatória para consultar.
-* **Ao clicar em *Autorizar Notificações* e aceitar no navegador:** libera o formulário, salva o token na coluna AB ao consultar e executa a busca normalmente[cite: 2, 3].
+Se ainda continuar algum problema específico na tela ou no console, me diga exatamente o que está acontecendo agora para irmos direto ao ponto.
