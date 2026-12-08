@@ -246,17 +246,15 @@
         nome: urlParams.get('nome') || '',
         status: urlParams.get('status') || '',
         nascimento: urlParams.get('nascimento') || '',
-        motivo: urlParams.get('motivo') || ''  // <--- ADICIONADO: PEGA O MOTIVO DA URL
+        motivo: urlParams.get('motivo') || ''
     };
     
-    // <--- ADICIONADO: CONSTRÓI O HTML COM O MOTIVO
     let infoHTML = `
         <p><strong>👤 Nome:</strong> ${dadosUsuario.nome || 'Não encontrado'}</p>
         <p><strong>📄 CPF:</strong> ${dadosUsuario.cpf || 'Não encontrado'}</p>
         <p><strong>📊 Status:</strong> ${dadosUsuario.status || 'Não encontrado'}</p>
     `;
     
-    // SE TIVER MOTIVO, EXIBE COM DESTAQUE
     if (dadosUsuario.motivo && dadosUsuario.motivo.trim() !== '') {
         infoHTML += `
             <div class="motivo-box">
@@ -271,7 +269,6 @@
     }
     
     document.getElementById('infoUsuario').innerHTML = infoHTML;
-    // <--- FIM DA ADIÇÃO
     
     let anoNasc = 0;
     try {
@@ -394,7 +391,7 @@
             cpf: cpfLimpo,
             nome: dadosUsuario.nome,
             status: dadosUsuario.status || 'Pendente',
-            motivo: dadosUsuario.motivo || '',  // <--- ADICIONADO: ENVIA O MOTIVO
+            motivo: dadosUsuario.motivo || '',
             selfie: selfie,
             arquivos: arquivos
         };
@@ -403,17 +400,16 @@
         console.log('📎 Arquivos:', arquivos.length);
         
         try {
-            // ✅ USA O WORKER
             const WORKER_URL = 'https://proxy-cors.diegoferreira-mm.workers.dev';
             
             const submitBtn = document.getElementById('submitBtn');
             submitBtn.disabled = true;
             submitBtn.innerHTML = '⏳ Enviando...';
             
-            // ✅ ENVIA COMO JSON (não FormData)
+            // ✅ Envia como text/plain contendo JSON para evitar bloqueio de Content-Type no Worker/Apps Script
             const response = await fetch(WORKER_URL, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                 body: JSON.stringify(dadosEnvio)
             });
             
