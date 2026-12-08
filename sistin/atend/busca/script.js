@@ -1,3 +1,4 @@
+const SCRIPT_URL = 'https://proxy-cors.diegoferreira-mm.workers.dev';
 // ==================== CONFIGURAÇÃO DO FIREBASE ====================
 const firebaseConfig = {
     apiKey: "AIzaSyC1QQRli6O-VUOvVbfcTZLkKqppX7EU6tI",
@@ -55,7 +56,7 @@ function formatarData(data) {
 }
 
 // URL para BUSCA (GET) e ENVIO (POST) - TUDO pelo Worker
-const SCRIPT_URL = 'https://proxy-cors.diegoferreira-mm.workers.dev';
+
 
 // ==================== FUNÇÕES DE INTERFACE ====================
 
@@ -851,6 +852,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 showToast('CPF deve ter 11 dígitos', 'error');
                 return;
             }
+            registrarPush(cpfLimpo);
             
             hideResult();
             showLoading();
