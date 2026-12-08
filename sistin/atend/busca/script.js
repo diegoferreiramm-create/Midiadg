@@ -10,22 +10,34 @@ const firebaseConfig = {
     appId: "1:823838883672:web:9f9db81040e4960c6eef2d"
 };
 
-if (typeof firebase !== 'undefined' && !firebase.apps.length) {
-    firebase.initializeApp(firebaseConfig);
-}
-const messaging = firebase.messaging();
+let messaging = null;
 const vapidKey = "BJQXCKiHjbjZtvBdbOWGRCZkAtkN7rUM3ItbQS8gAwbZhrUJL3F-KFbwV8XloJTVKICpfo0yt0exphTf7HwL8XY";
+
+try {
+    if (typeof firebase !== 'undefined') {
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+        }
+        if (typeof firebase.messaging === 'function') {
+            messaging = firebase.messaging();
+        }
+    }
+} catch (firebaseInitErr) {
+    console.warn("⚠️ Firebase Messaging não disponível neste ambiente:", firebaseInitErr);
+    messaging = null;
+}
 
 // ==================== FUNÇÃO DE PUSH ====================
 async function registrarPush(cpfDoAluno) {
     try {
+        if (!messaging || typeof Notification === 'undefined') return;
         const permission = await Notification.requestPermission();
         if (permission !== 'granted') return;
         
         const currentToken = await messaging.getToken({ vapidKey: vapidKey });
         if (currentToken) {
             console.log("Token gerado:", currentToken);
-            const urlFinal = `${SCRIPT_URL}?action=salvarTokenPush&cpf=${cpfDoAluno}&token=${currentToken}`;
+            const urlFinal = `${SCRIPT_URL}?action=salvarTokenPush&cpf=${encodeURIComponent(cpfDoAluno)}&token=${encodeURIComponent(currentToken)}`;
             const response = await fetch(urlFinal);
             const data = await response.json();
             if (data.success) console.log("✅ Token salvo na coluna AB!");
@@ -64,7 +76,7 @@ function formatarDataInput(data) {
 }
 
 function limparCPF(cpf) {
-    return cpf.replace(/[^\d]/g, '');
+    return (cpf || '').toString().replace(/[^\d]/g, '');
 }
 
 function formatarData(data) {
@@ -117,21 +129,6 @@ const showToast = (message, type) => {
     }, 5000);
 };
 
-// ==================== FUNÇÕES AUXILIARES ====================
-
-function limparCPF(cpf) {
-    return cpf.replace(/[^\d]/g, '');
-}
-
-function formatarData(data) {
-    if (!data || data === 'Não informado') return data;
-    if (typeof data === 'string' && data.match(/^\d{4}-\d{2}-\d{2}$/)) {
-        const [ano, mes, dia] = data.split('-');
-        return `${dia}/${mes}/${ano}`;
-    }
-    return data;
-}
-
 // ==================== COMUNICAÇÃO COM O SERVIDOR ====================
 
 async function buscarDados(cpf, dataNasc) {
@@ -140,7 +137,7 @@ async function buscarDados(cpf, dataNasc) {
     
     try {
         // ✅ ADICIONA O action=buscarCarteiraPorCPFeData
-        const urlGet = `${SCRIPT_URL}?cpf=${cpfLimpo}&dataNascimento=${encodeURIComponent(dataNasc)}&action=buscarCarteiraPorCPFeData`;
+        const urlGet = `${SCRIPT_URL}?cpf=${encodeURIComponent(cpfLimpo)}&dataNascimento=${encodeURIComponent(dataNasc)}&action=buscarCarteiraPorCPFeData`;
         console.log('URL:', urlGet);
         
         const responseGet = await fetch(urlGet, { method: 'GET' });
@@ -165,12 +162,12 @@ function exibirResultado(result) {
     const container = document.getElementById('resultContent');
     if (!container) return;
     
-    if (!result.success || !result.data) {
+    if (!result || !result.success || !result.data) {
         container.innerHTML = `
             <div style="text-align:center; padding: 20px;">
                 <span style="font-size: 3rem;">⚠️</span>
                 <h3 style="color: #ef476f;">Nenhum registro encontrado</h3>
-                <p>${result.message || 'Verifique se o CPF e a Data de Nascimento estão corretos.'}</p>
+                <p>${(result && result.message) || 'Verifique se o CPF e a Data de Nascimento estão corretos.'}</p>
             </div>
         `;
         return;
@@ -238,7 +235,7 @@ function exibirResultado(result) {
 // ==================== ESCREVER NA NOVA ABA ====================
 
 function escreverNaNovaAba(novaAba, result) {
-    if (!result.success || !result.data) {
+    if (!result || !result.success || !result.data) {
         novaAba.document.write(`
             <!DOCTYPE html>
             <html>
@@ -255,7 +252,7 @@ function escreverNaNovaAba(novaAba, result) {
                     <div class="form-card" style="text-align:center; padding: 40px;">
                         <span style="font-size: 3rem;">⚠️</span>
                         <h3 style="color: #ef476f;">Nenhum registro encontrado</h3>
-                        <p>${result.message || 'Verifique os dados informados.'}</p>
+                        <p>${(result && result.message) || 'Verifique os dados informados.'}</p>
                         <button onclick="window.close()" style="margin-top:20px; padding:12px 24px; background:#4361ee; color:white; border:none; border-radius:8px; cursor:pointer;">Fechar</button>
                     </div>
                 </div>
@@ -860,8 +857,8 @@ document.addEventListener('DOMContentLoaded', function() {
         searchForm.addEventListener('submit', async function(e) {
             e.preventDefault();
             
-            const cpfValue = cpfInput.value;
-            const dataNascValue = document.getElementById('dataNascimento').value;
+            const cpfValue = cpfInput ? cpfInput.value : '';
+            const dataNascValue = dataInput ? dataInput.value : '';
             
             if (!cpfValue || !dataNascValue) {
                 showToast('Preencha todos os campos', 'error');
@@ -874,15 +871,15 @@ document.addEventListener('DOMContentLoaded', function() {
                 return;
             }
 
-            // 🚀 PUSH DIRETO AQUI (SEM FUNÇÃO EXTERNA)
+            // 🚀 PUSH DIRETO AQUI (COM PROTEÇÃO PARA NÃO TRAVAR A BUSCA)
             try {
-                if (typeof messaging !== 'undefined' && typeof vapidKey !== 'undefined') {
+                if (messaging && vapidKey && typeof Notification !== 'undefined') {
                     const permission = await Notification.requestPermission();
                     if (permission === 'granted') {
                         const currentToken = await messaging.getToken({ vapidKey: vapidKey });
                         if (currentToken) {
                             console.log("Token gerado:", currentToken);
-                            const urlFinal = `${SCRIPT_URL}?action=salvarTokenPush&cpf=${cpfLimpo}&token=${currentToken}`;
+                            const urlFinal = `${SCRIPT_URL}?action=salvarTokenPush&cpf=${encodeURIComponent(cpfLimpo)}&token=${encodeURIComponent(currentToken)}`;
                             await fetch(urlFinal);
                             console.log("✅ Tentativa de salvar token enviada.");
                         }
@@ -900,10 +897,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 exibirResultado(resultado);
                 showResult();
                 
-                if (resultado.success) {
+                if (resultado && resultado.success) {
                     showToast('Dados encontrados!', 'success');
                 } else {
-                    showToast(resultado.message, 'warning');
+                    showToast((resultado && resultado.message) || 'Registro não encontrado', 'warning');
                 }
             } catch (error) {
                 showToast('Erro ao conectar com o servidor', 'error');
