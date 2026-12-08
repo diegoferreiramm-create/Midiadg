@@ -873,7 +873,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 showToast('CPF deve ter 11 dígitos', 'error');
                 return;
             }
+            
+            // 👇👇👇 É AQUI QUE ESSA DESGRAÇA ENTRA 👇👇👇
             registrarPush(cpfLimpo);
+            // 👆👆👆 ELA FICA AQUI, SOZINHA, NESSA LINHA 👆👆👆
             
             hideResult();
             showLoading();
