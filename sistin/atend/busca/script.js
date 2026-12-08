@@ -140,7 +140,7 @@ async function buscarDados(cpf, dataNasc) {
     
     try {
         // ✅ ADICIONA O action=buscarCarteiraPorCPFeData
-        const urlGet = `${SCRIPT_URL}?action=buscarCarteiraPorCPFeData&cpf=${cpfLimpo}&dataNascimento=${encodeURIComponent(dataNasc)}`;
+        const urlGet = `${SCRIPT_URL}?cpf=${cpfLimpo}&dataNascimento=${encodeURIComponent(dataNasc)}&action=buscarCarteiraPorCPFeData`;
         console.log('URL:', urlGet);
         
         const responseGet = await fetch(urlGet, { method: 'GET' });
