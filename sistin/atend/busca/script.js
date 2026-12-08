@@ -12,6 +12,7 @@ const firebaseConfig = {
 
 let messaging = null;
 const vapidKey = "BJQXCKiHjbjZtvBdbOWGRCZkAtkN7rUM3ItbQS8gAwbZhrUJL3F-KFbwV8XloJTVKICpfo0yt0exphTf7HwL8XY";
+let processandoConsulta = false;
 
 try {
     if (typeof firebase !== 'undefined') {
@@ -27,21 +28,111 @@ try {
     messaging = null;
 }
 
-// ==================== FUNÇÃO DE PUSH ====================
+// ==================== POP-UP E FUNÇÃO DE PUSH ====================
+function solicitarConfirmacaoPopupPush() {
+    return new Promise((resolve) => {
+        if (typeof Notification === 'undefined' || !messaging) {
+            resolve(false);
+            return;
+        }
+
+        if (Notification.permission === 'granted') {
+            resolve(true);
+            return;
+        }
+
+        if (Notification.permission === 'denied') {
+            resolve(false);
+            return;
+        }
+
+        const existente = document.getElementById('popupPermissaoPush');
+        if (existente) existente.remove();
+
+        const overlay = document.createElement('div');
+        overlay.id = 'popupPermissaoPush';
+        overlay.style.cssText = [
+            'position:fixed',
+            'inset:0',
+            'background:rgba(0,0,0,0.65)',
+            'display:flex',
+            'align-items:center',
+            'justify-content:center',
+            'z-index:99999',
+            'padding:16px'
+        ].join(';');
+
+        overlay.innerHTML = `
+            <div style="background:#ffffff;color:#1f2937;max-width:380px;width:100%;border-radius:16px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,0.3);text-align:center;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+                <div style="font-size:2.4rem;margin-bottom:8px;">🔔</div>
+                <h3 style="margin:0 0 8px 0;font-size:1.15rem;color:#111827;">Ativar notificações neste aparelho?</h3>
+                <p style="margin:0 0 18px 0;font-size:0.9rem;line-height:1.45;color:#4b5563;">
+                    Toque em <strong>OK</strong> para permitir o aviso de notificações no aparelho e acompanhar atualizações do seu pedido.
+                </p>
+                <div style="display:flex;gap:10px;justify-content:center;">
+                    <button type="button" id="btnPopupCancelarPush" style="flex:1;padding:11px 14px;border:1px solid #d1d5db;background:#f3f4f6;color:#374151;border-radius:10px;font-weight:600;cursor:pointer;">
+                        Agora não
+                    </button>
+                    <button type="button" id="btnPopupOkPush" style="flex:1;padding:11px 14px;border:none;background:#2563eb;color:#ffffff;border-radius:10px;font-weight:600;cursor:pointer;">
+                        OK
+                    </button>
+                </div>
+            </div>
+        `;
+
+        document.body.appendChild(overlay);
+
+        const fechar = (aceitou) => {
+            overlay.remove();
+            resolve(aceitou);
+        };
+
+        document.getElementById('btnPopupCancelarPush').addEventListener('click', () => fechar(false));
+        document.getElementById('btnPopupOkPush').addEventListener('click', () => fechar(true));
+    });
+}
+
+async function obterServiceWorkerAtivo() {
+    if (!('serviceWorker' in navigator)) return null;
+    try {
+        await navigator.serviceWorker.register('/firebase-messaging-sw.js');
+        return await navigator.serviceWorker.ready;
+    } catch (swErr) {
+        console.warn("⚠️ Falha ao preparar Service Worker:", swErr);
+        return null;
+    }
+}
+
 async function registrarPush(cpfDoAluno) {
     try {
         if (!messaging || typeof Notification === 'undefined') return;
-        const permission = await Notification.requestPermission();
+
+        const querAtivar = await solicitarConfirmacaoPopupPush();
+        if (!querAtivar) return;
+
+        const permission = Notification.permission === 'granted'
+            ? 'granted'
+            : await Notification.requestPermission();
+
         if (permission !== 'granted') return;
-        
-        const currentToken = await messaging.getToken({ vapidKey: vapidKey });
+
+        const swReg = await obterServiceWorkerAtivo();
+        const tokenOptions = swReg
+            ? { vapidKey: vapidKey, serviceWorkerRegistration: swReg }
+            : { vapidKey: vapidKey };
+
+        const currentToken = await messaging.getToken(tokenOptions);
         if (currentToken) {
             console.log("Token gerado:", currentToken);
             const urlFinal = `${SCRIPT_URL}?action=salvarTokenPush&cpf=${encodeURIComponent(cpfDoAluno)}&token=${encodeURIComponent(currentToken)}`;
             const response = await fetch(urlFinal);
-            const data = await response.json();
-            if (data.success) console.log("✅ Token salvo na coluna AB!");
-            else console.error("❌ Erro ao salvar token:", data.erro);
+            const data = await response.json().catch(() => ({}));
+            if (data.success) {
+                console.log("✅ Token salvo na coluna AB!");
+                showToast('Notificações ativadas neste aparelho!', 'success');
+            } else {
+                console.error("❌ Erro ao salvar token:", data.erro || data);
+            }
         }
     } catch (err) {
         console.error("❌ Erro no processo de push:", err);
@@ -57,14 +148,12 @@ function formatarCPF(cpf) {
     }
     return cpf;
 }
- 
+
 function formatarDataInput(data) {
     if (!data) return '';
-    // Remove tudo que não é número
     let numeros = data.toString().replace(/\D/g, '');
     if (numeros.length > 8) numeros = numeros.slice(0, 8);
-    
-    // Aplica as barras
+
     if (numeros.length >= 5) {
         return numeros.slice(0, 2) + '/' + numeros.slice(2, 4) + '/' + numeros.slice(4, 8);
     } else if (numeros.length >= 3) {
@@ -87,9 +176,6 @@ function formatarData(data) {
     }
     return data;
 }
-
-// URL para BUSCA (GET) e ENVIO (POST) - TUDO pelo Worker
-
 
 // ==================== FUNÇÕES DE INTERFACE ====================
 
@@ -134,20 +220,19 @@ const showToast = (message, type) => {
 async function buscarDados(cpf, dataNasc) {
     const cpfLimpo = limparCPF(cpf);
     console.log('Buscando via Worker:', SCRIPT_URL);
-    
+
     try {
-        // ✅ ADICIONA O action=buscarCarteiraPorCPFeData
         const urlGet = `${SCRIPT_URL}?cpf=${encodeURIComponent(cpfLimpo)}&dataNascimento=${encodeURIComponent(dataNasc)}&action=buscarCarteiraPorCPFeData`;
         console.log('URL:', urlGet);
-        
+
         const responseGet = await fetch(urlGet, { method: 'GET' });
         const text = await responseGet.text();
-        
+
         console.log('Resposta bruta:', text);
-        
+
         try {
             return JSON.parse(text);
-        } catch(e) {
+        } catch (e) {
             console.log('Resposta não é JSON:', text);
             return { success: false, message: 'Erro no servidor: resposta inválida' };
         }
@@ -156,12 +241,13 @@ async function buscarDados(cpf, dataNasc) {
         throw error;
     }
 }
+
 // ==================== EXIBIR RESULTADO (CORRIGIDA) ====================
 
 function exibirResultado(result) {
     const container = document.getElementById('resultContent');
     if (!container) return;
-    
+
     if (!result || !result.success || !result.data) {
         container.innerHTML = `
             <div style="text-align:center; padding: 20px;">
@@ -172,19 +258,19 @@ function exibirResultado(result) {
         `;
         return;
     }
-    
+
     const d = result.data;
     const formatValue = (value) => (!value || value === '' || value === 'Não informado') ? '---' : value;
-    
-    const statusIndeferido = d.status === 'Solicitação Indeferida pela ARCE' || 
+
+    const statusIndeferido = d.status === 'Solicitação Indeferida pela ARCE' ||
                               d.status === 'Solicitação Indeferida na Entidade Estudantil';
-    
+
     const botaoEnviarDocs = statusIndeferido ? `
         <button id="btnEnviarDocs" style="width:100%; padding:12px; background:#e67e22; color:white; border:none; border-radius:8px; cursor:pointer; margin-bottom:10px;">
             📎 Enviar Documentos Pendentes
         </button>
     ` : '';
-    
+
     container.innerHTML = `
         <div class="dados-usuario">
             <div style="background: #f0f7ff; padding: 15px; border-radius: 10px; margin-bottom: 15px;">
@@ -197,7 +283,7 @@ function exibirResultado(result) {
                 <div class="info-row"><div class="info-label">Via:</div><div class="info-value">${formatValue(d.via)}</div></div>
                 <div class="info-row"><div class="info-label">Data Solicitação:</div><div class="info-value">${formatValue(d.data)}</div></div>
             </div>
-            
+
             <div style="background: #fff8f0; padding: 15px; border-radius: 10px; margin-bottom: 15px;">
                 <h3 style="margin: 0 0 10px 0; color: #e67e22;">📊 Status do Processo</h3>
                 <div class="info-row"><div class="info-label">Status:</div><div class="info-value"><span class="status-badge ${d.status === 'Aprovado' ? 'status-ok' : 'status-error'}">${formatValue(d.status)}</span></div></div>
@@ -206,7 +292,7 @@ function exibirResultado(result) {
                 <div class="info-row"><div class="info-label">Prazo para Conserto:</div><div class="info-value">${formatValue(d.prazo)} dias corridos</div></div>
                 <div class="info-row"><div class="info-label">Nº Carteira:</div><div class="info-value">${formatValue(d.numeroCarteira)}</div></div>
             </div>
-            
+
             <div style="margin-top: 25px;">
                 ${botaoEnviarDocs}
                 <div style="display: flex; gap: 10px; flex-wrap: wrap;">
@@ -216,16 +302,15 @@ function exibirResultado(result) {
             </div>
         </div>
     `;
-    
+
     if (statusIndeferido) {
         document.getElementById('btnEnviarDocs')?.addEventListener('click', () => {
-            // GARANTE QUE O MOTIVO VAI JUNTO
             const dadosCompletos = {
                 cpf: d.cpf || '',
                 nome: d.nome || '',
                 status: d.status || '',
                 nascimento: d.nascimento || '',
-                motivo: d.motivo || '' // <--- GARANTE O MOTIVO
+                motivo: d.motivo || ''
             };
             abrirFormularioDocumentos(dadosCompletos);
         });
@@ -262,23 +347,22 @@ function escreverNaNovaAba(novaAba, result) {
         novaAba.document.close();
         return;
     }
-    
+
     const d = result.data;
     const formatValue = (value) => {
         if (!value || value === '' || value === 'Não informado') return '---';
         return value;
     };
-    
-    // Verifica se o status é indeferido
-    const statusIndeferido = d.status === 'Solicitação Indeferida pela ARCE' || 
+
+    const statusIndeferido = d.status === 'Solicitação Indeferida pela ARCE' ||
                               d.status === 'Solicitação Indeferida na Entidade Estudantil';
-    
+
     const botaoEnviarDocs = statusIndeferido ? `
         <button id="btnEnviarDocsNovaAba" style="width:100%; padding:12px; background:#e67e22; color:white; border:none; border-radius:8px; cursor:pointer; margin-bottom:10px;">
             📎 Enviar Documentos Pendentes
         </button>
     ` : '';
-    
+
     novaAba.document.write(`
         <!DOCTYPE html>
         <html>
@@ -305,7 +389,7 @@ function escreverNaNovaAba(novaAba, result) {
                             <div class="info-row"><div class="info-label">Via:</div><div class="info-value">${formatValue(d.via)}</div></div>
                             <div class="info-row"><div class="info-label">Data Solicitação:</div><div class="info-value">${formatValue(d.data)}</div></div>
                         </div>
-                        
+
                         <div style="background: #fff8f0; padding: 15px; border-radius: 10px; margin-bottom: 15px;">
                             <h3 style="margin: 0 0 10px 0; color: #e67e22;">📊 Status do Processo</h3>
                             <div class="info-row"><div class="info-label">Status:</div><div class="info-value"><span class="status-badge ${d.status === 'Aprovado' ? 'status-ok' : 'status-error'}">${formatValue(d.status)}</span></div></div>
@@ -319,7 +403,7 @@ function escreverNaNovaAba(novaAba, result) {
                             </div>
                             <div class="info-row"><div class="info-label">Nº Carteira:</div><div class="info-value">${formatValue(d.numeroCarteira)}</div></div>
                         </div>
-                        
+
                         <div style="margin-top: 25px;">
                             ${botaoEnviarDocs}
                             <div style="display: flex; gap: 10px;">
@@ -330,13 +414,11 @@ function escreverNaNovaAba(novaAba, result) {
                     </div>
                 </div>
             </div>
-            
+
             <script>
-                // Adiciona event listener para o botão de enviar documentos
                 const btnEnviar = document.getElementById('btnEnviarDocsNovaAba');
                 if (btnEnviar) {
                     btnEnviar.addEventListener('click', function() {
-                        // Fecha a aba atual e abre o formulário
                         window.close();
                         window.opener.abrirFormularioDocumentos(${JSON.stringify(d)});
                     });
@@ -351,17 +433,16 @@ function escreverNaNovaAba(novaAba, result) {
 // ==================== ABRE O FORMULÁRIO EXTERNO ====================
 
 function abrirFormularioDocumentos(dadosUsuario) {
-    const url = 'https://www.midiadg.com.br/sistin/atend/busca/envio.html?' + 
-                'cpf=' + encodeURIComponent(dadosUsuario.cpf || '') + 
-                '&nome=' + encodeURIComponent(dadosUsuario.nome || '') + 
-                '&status=' + encodeURIComponent(dadosUsuario.status || '') + 
+    const url = 'https://www.midiadg.com.br/sistin/atend/busca/envio.html?' +
+                'cpf=' + encodeURIComponent(dadosUsuario.cpf || '') +
+                '&nome=' + encodeURIComponent(dadosUsuario.nome || '') +
+                '&status=' + encodeURIComponent(dadosUsuario.status || '') +
                 '&nascimento=' + encodeURIComponent(dadosUsuario.nascimento || '') +
-                '&motivo=' + encodeURIComponent(dadosUsuario.motivo || ''); // <--- ADICIONADO
+                '&motivo=' + encodeURIComponent(dadosUsuario.motivo || '');
     window.open(url, '_blank');
 }
 
 function gerarHTMLFormularioOriginal(dadosUsuario) {
-    // TODO o seu HTML original, apenas com um botão de fechar adicionado
     return `
         <!DOCTYPE html>
         <html>
@@ -371,14 +452,14 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
             <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
             <style>
                 * { margin: 0; padding: 0; box-sizing: border-box; }
-                
+
                 body {
                     font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
                     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
                     padding: 16px;
                     min-height: 100vh;
                 }
-                
+
                 .container {
                     max-width: 500px;
                     margin: 0 auto;
@@ -387,7 +468,7 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                     overflow: hidden;
                     box-shadow: 0 10px 40px rgba(0,0,0,0.2);
                 }
-                
+
                 .header {
                     background: linear-gradient(135deg, #e67e22, #f39c12);
                     color: white;
@@ -395,10 +476,10 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                     text-align: center;
                     position: relative;
                 }
-                
+
                 .header h1 { font-size: 1.3rem; margin-bottom: 4px; }
                 .header p { font-size: 0.75rem; opacity: 0.9; }
-                
+
                 .btn-fechar {
                     position: absolute;
                     top: 10px;
@@ -409,9 +490,9 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                     font-size: 24px;
                     cursor: pointer;
                 }
-                
+
                 .content { padding: 16px; }
-                
+
                 .info-box {
                     background: #f0f7ff;
                     padding: 12px;
@@ -419,12 +500,12 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                     margin-bottom: 16px;
                     font-size: 0.85rem;
                 }
-                
+
                 .info-box p { margin-bottom: 4px; }
                 .info-box strong { color: #e67e22; }
-                
+
                 .form-group { margin-bottom: 16px; }
-                
+
                 label {
                     display: block;
                     font-weight: 600;
@@ -432,7 +513,7 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                     font-size: 0.85rem;
                     color: #333;
                 }
-                
+
                 input[type="file"] {
                     width: 100%;
                     padding: 10px;
@@ -441,26 +522,26 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                     background: #fafafa;
                     font-size: 0.8rem;
                 }
-                
+
                 .camera-area {
                     background: #000;
                     border-radius: 16px;
                     overflow: hidden;
                 }
-                
+
                 .video-wrapper {
                     position: relative;
                     width: 100%;
                     background: #000;
                 }
-                
+
                 video {
                     width: 100%;
                     height: auto;
                     display: block;
                     transform: scaleX(-1);
                 }
-                
+
                 .face-oval {
                     position: absolute;
                     top: 50%;
@@ -474,9 +555,9 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                     box-shadow: 0 0 0 999px rgba(0,0,0,0.5);
                     display: none;
                 }
-                
+
                 .face-oval.show { display: block; }
-                
+
                 .status {
                     margin-top: 10px;
                     padding: 10px;
@@ -485,12 +566,12 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                     text-align: center;
                     font-weight: 500;
                 }
-                
+
                 .status-success { background: #d4edda; color: #155724; }
                 .status-warning { background: #fff3cd; color: #856404; }
                 .status-error { background: #f8d7da; color: #721c24; }
                 .status-info { background: #cce5ff; color: #004085; }
-                
+
                 button {
                     border: none;
                     border-radius: 12px;
@@ -499,33 +580,33 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                     font-weight: 600;
                     cursor: pointer;
                 }
-                
+
                 .btn-camera {
                     background: #2c3e50;
                     color: white;
                     margin-top: 10px;
                     width: 100%;
                 }
-                
+
                 .btn-capture {
                     background: #27ae60;
                     color: white;
                     margin-top: 10px;
                     width: 100%;
                 }
-                
+
                 .btn-submit {
                     width: 100%;
                     background: linear-gradient(135deg, #e67e22, #f39c12);
                     color: white;
                     margin-top: 16px;
                 }
-                
+
                 .btn-submit:disabled {
                     opacity: 0.5;
                     cursor: not-allowed;
                 }
-                
+
                 .preview {
                     margin-top: 12px;
                     text-align: center;
@@ -533,15 +614,15 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                     background: #f5f5f5;
                     border-radius: 10px;
                 }
-                
+
                 .preview img {
                     max-width: 80px;
                     border-radius: 12px;
                     border: 3px solid #27ae60;
                 }
-                
+
                 canvas { display: none; }
-                
+
                 .loading {
                     position: fixed;
                     top: 0;
@@ -555,7 +636,7 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                     flex-direction: column;
                     z-index: 1000;
                 }
-                
+
                 .spinner {
                     width: 45px;
                     height: 45px;
@@ -564,16 +645,16 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                     border-radius: 50%;
                     animation: spin 1s linear infinite;
                 }
-                
+
                 @keyframes spin {
                     0% { transform: rotate(0deg); }
                     100% { transform: rotate(360deg); }
                 }
-                
+
                 .hidden { display: none; }
-                
+
                 .button-group { padding: 12px; background: #1a1a2e; }
-                
+
                 .info-text {
                     background: #e9ecef;
                     padding: 8px;
@@ -582,7 +663,7 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                     text-align: center;
                     margin-top: 8px;
                 }
-                
+
                 .opcional-badge {
                     display: inline-block;
                     background: #6c757d;
@@ -602,7 +683,7 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                     <p>Regularize sua situação</p>
                     <button id="fecharModal" class="btn-fechar">&times;</button>
                 </div>
-                
+
                 <div class="content">
                     <div class="info-box">
                         <p><strong>👤 Nome:</strong> ${dadosUsuario.nome}</p>
@@ -610,28 +691,28 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                         <p><strong>📊 Status:</strong> ${dadosUsuario.status}</p>
                         <p><strong>💬 Motivo:</strong> ${dadosUsuario.motivo || 'Documentação pendente'}</p>
                     </div>
-                    
+
                     <form id="formDocs">
                         <div class="form-group">
                             <label>📄 Declaração de Ensino</label>
                             <input type="file" id="doc1" accept=".pdf,.jpg,.jpeg,.png">
                         </div>
-                        
+
                         <div class="form-group">
                             <label>🏠 Comprovante de Residência</label>
                             <input type="file" id="doc2" accept=".pdf,.jpg,.jpeg,.png">
                         </div>
-                        
+
                         <div class="form-group">
                             <label>🆔 Foto do CPF</label>
                             <input type="file" id="doc3" accept=".jpg,.jpeg,.png">
                         </div>
-                        
+
                         <div class="form-group" id="grupoResp">
                             <label>👨‍👩‍👧 Documento do Responsável</label>
                             <input type="file" id="doc4" accept=".pdf,.jpg,.jpeg,.png">
                         </div>
-                        
+
                         <div class="form-group">
                             <label>🤳 Selfie <span class="opcional-badge">Opcional</span></label>
                             <div class="camera-area">
@@ -652,14 +733,14 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                                 💡 Opcional: Tire uma selfie para agilizar a análise | Fundo claro | Rosto na moldura
                             </div>
                         </div>
-                        
+
                         <button type="submit" id="submitBtn" class="btn-submit">📤 Enviar Documentos</button>
                     </form>
-                    
+
                     <div id="resultMsg"></div>
                 </div>
             </div>
-            
+
             <script id="formScript">
                 (function() {
                     const video = document.getElementById('video');
@@ -673,8 +754,7 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                     const submitBtn = document.getElementById('submitBtn');
                     let stream = null;
                     let selfieTirada = false;
-                    
-                    // Verificar menor de idade
+
                     const nascimento = '${dadosUsuario.nascimento}';
                     let anoNasc = 0;
                     if (nascimento.includes('/')) {
@@ -687,7 +767,7 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                         const grupo = document.getElementById('grupoResp');
                         if (grupo) grupo.style.display = 'none';
                     }
-                    
+
                     function melhorarQualidadeImagem(ctx, width, height) {
                         const imageData = ctx.getImageData(0, 0, width, height);
                         const data = imageData.data;
@@ -698,15 +778,15 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                         }
                         ctx.putImageData(imageData, 0, 0);
                     }
-                    
+
                     btnCamera.addEventListener('click', async () => {
                         try {
-                            stream = await navigator.mediaDevices.getUserMedia({ 
-                                video: { 
+                            stream = await navigator.mediaDevices.getUserMedia({
+                                video: {
                                     facingMode: 'user',
                                     width: { ideal: 1280 },
                                     height: { ideal: 720 }
-                                } 
+                                }
                             });
                             video.srcObject = stream;
                             video.style.display = 'block';
@@ -723,7 +803,7 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                             statusDiv.classList.remove('hidden');
                         }
                     });
-                    
+
                     btnFoto.addEventListener('click', () => {
                         const ctx = canvas.getContext('2d');
                         const targetWidth = 1024;
@@ -749,14 +829,14 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                         btnCamera.classList.remove('hidden');
                         btnCamera.innerHTML = '📷 Reabrir Câmera';
                     });
-                    
+
                     submitBtn.disabled = false;
-                    
+
                     document.getElementById('formDocs').addEventListener('submit', async (e) => {
                         e.preventDefault();
                         const resultDiv = document.getElementById('resultMsg');
                         resultDiv.innerHTML = '<div class="loading"><div class="spinner"></div><p style="color:white; margin-top:12px">Enviando documentos...</p></div>';
-                        
+
                         const lerArquivo = (file) => {
                             return new Promise((resolve) => {
                                 if (!file || !file.name) { resolve(null); return; }
@@ -765,31 +845,23 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                                 reader.readAsDataURL(file);
                             });
                         };
-                        
+
                         const doc1 = await lerArquivo(document.getElementById('doc1').files[0]);
                         const doc2 = await lerArquivo(document.getElementById('doc2').files[0]);
                         const doc3 = await lerArquivo(document.getElementById('doc3').files[0]);
                         const doc4 = await lerArquivo(document.getElementById('doc4').files[0]);
-                        
+
                         const arquivos = [];
                         if (doc1) arquivos.push({ ...doc1, tipo: 'declaracao_ensino' });
                         if (doc2) arquivos.push({ ...doc2, tipo: 'comprovante_residencia' });
                         if (doc3) arquivos.push({ ...doc3, tipo: 'cpf_documento' });
                         if (doc4) arquivos.push({ ...doc4, tipo: 'documento_responsavel' });
-                        
+
                         if (arquivos.length === 0 && !selfieInput.value) {
                             resultDiv.innerHTML = '<div class="loading"><div style="background:white; padding:20px; border-radius:16px; text-align:center"><span style="font-size:3rem">⚠️</span><p style="margin-top:12px">Anexe pelo menos um documento ou selfie</p><button onclick="location.reload()" style="margin-top:16px; padding:10px 20px; background:#e67e22; color:white; border:none; border-radius:10px">Voltar</button></div></div>';
                             return;
                         }
-                        
-                        const dados = {
-                            cpf: '${dadosUsuario.cpf}',
-                            nome: '${dadosUsuario.nome}',
-                            status: '${dadosUsuario.status}',
-                            selfie: selfieInput.value || '',
-                            arquivos: arquivos
-                        };
-                        
+
                         try {
                             const dadosEnvio = {
                                 acao: 'enviar_documentos',
@@ -802,13 +874,13 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
 
                             const resp = await fetch('${SCRIPT_URL}', {
                                 method: 'POST',
-                                mode: 'cors',  // 👈 ADICIONE ESTA LINHA
+                                mode: 'cors',
                                 headers: { 'Content-Type': 'application/json' },
                                 body: JSON.stringify(dadosEnvio)
                             });
                             const res = await resp.json();
                             console.log('Resposta:', res);
-                            
+
                             if (res.success) {
                                 resultDiv.innerHTML = '<div class="loading" style="background:rgba(0,0,0,0.9)"><div style="background:white; padding:24px; border-radius:16px; text-align:center; max-width:280px"><span style="font-size:3rem">✅</span><p style="margin-top:12px; font-weight:600">Documentos enviados!</p><button onclick="document.getElementById(\\'modalDocumentos\\').remove(); location.reload();" style="margin-top:16px; padding:10px 24px; background:#27ae60; color:white; border:none; border-radius:10px">Fechar</button></div></div>';
                             } else {
@@ -833,8 +905,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const cpfInput = document.getElementById('cpf');
     const btnFechar = document.getElementById('btnFechar');
     const dataInput = document.getElementById('dataNascimento');
+
     if (dataInput) {
-        // Para PC e celular
         dataInput.addEventListener('input', function(e) {
             let valor = e.target.value;
             let apenasNumeros = valor.replace(/\D/g, '');
@@ -842,8 +914,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 e.target.value = formatarDataInput(apenasNumeros);
             }
         });
-        
-        // Especificamente para celular
+
         dataInput.addEventListener('keyup', function(e) {
             let valor = e.target.value;
             let apenasNumeros = valor.replace(/\D/g, '');
@@ -856,47 +927,35 @@ document.addEventListener('DOMContentLoaded', function() {
     if (searchForm) {
         searchForm.addEventListener('submit', async function(e) {
             e.preventDefault();
-            
+
+            if (processandoConsulta) return;
+
             const cpfValue = cpfInput ? cpfInput.value : '';
             const dataNascValue = dataInput ? dataInput.value : '';
-            
+
             if (!cpfValue || !dataNascValue) {
                 showToast('Preencha todos os campos', 'error');
                 return;
             }
-            
+
             const cpfLimpo = limparCPF(cpfValue);
             if (cpfLimpo.length !== 11) {
                 showToast('CPF deve ter 11 dígitos', 'error');
                 return;
             }
 
-            // 🚀 PUSH DIRETO AQUI (COM PROTEÇÃO PARA NÃO TRAVAR A BUSCA)
+            processandoConsulta = true;
+
             try {
-                if (messaging && vapidKey && typeof Notification !== 'undefined') {
-                    const permission = await Notification.requestPermission();
-                    if (permission === 'granted') {
-                        const currentToken = await messaging.getToken({ vapidKey: vapidKey });
-                        if (currentToken) {
-                            console.log("Token gerado:", currentToken);
-                            const urlFinal = `${SCRIPT_URL}?action=salvarTokenPush&cpf=${encodeURIComponent(cpfLimpo)}&token=${encodeURIComponent(currentToken)}`;
-                            await fetch(urlFinal);
-                            console.log("✅ Tentativa de salvar token enviada.");
-                        }
-                    }
-                }
-            } catch (pushErr) {
-                console.error("❌ Erro no push:", pushErr);
-            }
-            
-            hideResult();
-            showLoading();
-            
-            try {
+                await registrarPush(cpfLimpo);
+
+                hideResult();
+                showLoading();
+
                 const resultado = await buscarDados(cpfLimpo, dataNascValue);
                 exibirResultado(resultado);
                 showResult();
-                
+
                 if (resultado && resultado.success) {
                     showToast('Dados encontrados!', 'success');
                 } else {
@@ -907,6 +966,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 console.error(error);
             } finally {
                 hideLoading();
+                processandoConsulta = false;
             }
         });
     }
@@ -929,3 +989,9 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 });
+```[cite: 2, 3]
+
+### Dica rápida ao testar
+* Se o navegador já tiver marcado **Permitir** ou **Bloquear** antes para `[www.midiadg.com](https://www.midiadg.com).br`, o pop-up aparece apenas quando a permissão está como `default` (padrão/ainda não perguntado). Para testar o pop-up do zero, basta abrir em uma **janela anônima** ou **limpar a permissão de Notificações** do site no cadeado da barra de endereço.
+
+Quer testar assim no `script.js` e ver o pop-up em ação?
