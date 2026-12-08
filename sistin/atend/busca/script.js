@@ -342,6 +342,8 @@ function escreverNaNovaAba(novaAba, result) {
             📎 Enviar Documentos Pendentes
         </button>
     ` : '';
+
+    const dadosCodificados = encodeURIComponent(JSON.stringify(d));
     
     novaAba.document.write(`
         <!DOCTYPE html>
@@ -399,8 +401,11 @@ function escreverNaNovaAba(novaAba, result) {
                 const btnEnviar = document.getElementById('btnEnviarDocsNovaAba');
                 if (btnEnviar) {
                     btnEnviar.addEventListener('click', function() {
+                        const dadosObj = JSON.parse(decodeURIComponent('${dadosCodificados}'));
                         window.close();
-                        window.opener.abrirFormularioDocumentos(${JSON.stringify(d)});
+                        if (window.opener && typeof window.opener.abrirFormularioDocumentos === 'function') {
+                            window.opener.abrirFormularioDocumentos(dadosObj);
+                        }
                     });
                 }
             </script>
@@ -971,4 +976,4 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 ```[cite: 2, 3]
 
-Se ainda continuar algum problema específico na tela ou no console, me diga exatamente o que está acontecendo agora para irmos direto ao ponto.
+Atualize o `script.js` com esse código completo e veja se o `SyntaxError` desaparece.
