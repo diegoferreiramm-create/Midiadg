@@ -1,6 +1,8 @@
 // =========================================================================
-// CONFIGURAÇÃO DO FIREBASE (PUSH NOTIFICATION)
+// CONFIGURAÇÕES GLOBAIS (MOVIDAS PARA O TOPO PARA EVITAR ERRO)
 // =========================================================================
+const SCRIPT_URL = 'https://proxy-cors.diegoferreira-mm.workers.dev';
+
 const firebaseConfig = {
     apiKey: "AIzaSyC1QQRli6O-VUOvVbfcTZLkKqppX7EU6tI",
     authDomain: "meu-mini-sistema-push.firebaseapp.com",
@@ -14,39 +16,26 @@ if (typeof firebase !== 'undefined' && !firebase.apps.length) {
     firebase.initializeApp(firebaseConfig);
 }
 const messaging = firebase.messaging();
-
-// ⚠️ COLE A SUA CHAVE VAPID AQUI (aquela que começa com BJQXC...)
 const vapidKey = "BJQXCKiHjbjZtvBdbOWGRCZkAtkN7rUM3ItbQS8gAwbZhrUJL3F-KFbwV8XloJTVKICpfo0yt0exphTf7HwL8XY";
 
-// Função que pede permissão e envia o token para o Apps Script
 async function registrarPush(cpfDoAluno) {
     try {
         const permission = await Notification.requestPermission();
-        if (permission !== 'granted') {
-            console.log("Permissão de notificação negada.");
-            return;
-        }
+        if (permission !== 'granted') return;
         
         const currentToken = await messaging.getToken({ vapidKey: vapidKey });
         if (currentToken) {
-            console.log("Token gerado:", currentToken);
-            
-            // Envia para o Apps Script usando o seu Worker como ponte
             const urlFinal = `${SCRIPT_URL}?action=salvarTokenPush&cpf=${cpfDoAluno}&token=${currentToken}`;
-            
             const response = await fetch(urlFinal);
             const data = await response.json();
-            
-            if (data.success) {
-                console.log("✅ Token salvo na coluna AB!");
-            } else {
-                console.error("❌ Erro ao salvar token:", data.erro);
-            }
+            if (data.success) console.log("✅ Token salvo na coluna AB!");
+            else console.error("❌ Erro ao salvar token:", data.erro);
         }
     } catch (err) {
         console.error("❌ Erro no processo de push:", err);
     }
 }
+// =========================================================================
 
 // ==================== FUNÇÕES GLOBAIS DE FORMATAÇÃO ====================
 function formatarCPF(cpf) {
