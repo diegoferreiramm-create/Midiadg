@@ -1,5 +1,45 @@
-// URL do Google Apps Script (Verifique se é a versão mais atualizada)
-const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxO3a3KbHj8naVTrrTRlKQcfHrElbQ54HloepIT2Cvd1kxWJXjsJyV225-3pPVBEB0/exec';
+// ==================== FUNÇÕES GLOBAIS DE FORMATAÇÃO ====================
+function formatarCPF(cpf) {
+    if (!cpf) return '---';
+    const cpfLimpo = cpf.toString().replace(/[^\d]/g, '');
+    if (cpfLimpo.length === 11) {
+        return cpfLimpo.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+    }
+    return cpf;
+}
+ 
+function formatarDataInput(data) {
+    if (!data) return '';
+    // Remove tudo que não é número
+    let numeros = data.toString().replace(/\D/g, '');
+    if (numeros.length > 8) numeros = numeros.slice(0, 8);
+    
+    // Aplica as barras
+    if (numeros.length >= 5) {
+        return numeros.slice(0, 2) + '/' + numeros.slice(2, 4) + '/' + numeros.slice(4, 8);
+    } else if (numeros.length >= 3) {
+        return numeros.slice(0, 2) + '/' + numeros.slice(2, 4);
+    } else if (numeros.length >= 2) {
+        return numeros.slice(0, 2);
+    }
+    return numeros;
+}
+
+function limparCPF(cpf) {
+    return cpf.replace(/[^\d]/g, '');
+}
+
+function formatarData(data) {
+    if (!data || data === 'Não informado') return data;
+    if (typeof data === 'string' && data.match(/^\d{4}-\d{2}-\d{2}$/)) {
+        const [ano, mes, dia] = data.split('-');
+        return `${dia}/${mes}/${ano}`;
+    }
+    return data;
+}
+
+// URL para BUSCA (GET) e ENVIO (POST) - TUDO pelo Worker
+const SCRIPT_URL = 'https://proxy-cors.diegoferreira-mm.workers.dev';
 
 // ==================== FUNÇÕES DE INTERFACE ====================
 
@@ -57,27 +97,30 @@ function formatarData(data) {
 // ==================== COMUNICAÇÃO COM O SERVIDOR ====================
 
 async function buscarDados(cpf, dataNasc) {
-    const dados = { cpf: cpf, dataNascimento: dataNasc };
-    
-    console.log('Enviando requisição para:', SCRIPT_URL);
+    const cpfLimpo = limparCPF(cpf);
+    console.log('Buscando via Worker:', SCRIPT_URL);
     
     try {
-        const urlGet = `${SCRIPT_URL}?cpf=${cpf}&dataNascimento=${dataNasc}`;
+        // ✅ ADICIONA O action=buscarCarteiraPorCPFeData
+        const urlGet = `${SCRIPT_URL}?action=buscarCarteiraPorCPFeData&cpf=${cpfLimpo}&dataNascimento=${encodeURIComponent(dataNasc)}`;
+        console.log('URL:', urlGet);
+        
         const responseGet = await fetch(urlGet, { method: 'GET' });
         const text = await responseGet.text();
+        
+        console.log('Resposta bruta:', text);
         
         try {
             return JSON.parse(text);
         } catch(e) {
             console.log('Resposta não é JSON:', text);
-            return { success: false, message: 'Erro no servidor' };
+            return { success: false, message: 'Erro no servidor: resposta inválida' };
         }
     } catch (error) {
         console.error('Erro:', error);
         throw error;
     }
 }
-
 // ==================== EXIBIR RESULTADO (CORRIGIDA) ====================
 
 function exibirResultado(result) {
@@ -96,13 +139,8 @@ function exibirResultado(result) {
     }
     
     const d = result.data;
+    const formatValue = (value) => (!value || value === '' || value === 'Não informado') ? '---' : value;
     
-    const formatValue = (value) => {
-        if (!value || value === '' || value === 'Não informado') return '---';
-        return value;
-    };
-    
-    // Verifica se o status é indeferido
     const statusIndeferido = d.status === 'Solicitação Indeferida pela ARCE' || 
                               d.status === 'Solicitação Indeferida na Entidade Estudantil';
     
@@ -114,10 +152,9 @@ function exibirResultado(result) {
     
     container.innerHTML = `
         <div class="dados-usuario">
-            <!-- Dados Pessoais -->
             <div style="background: #f0f7ff; padding: 15px; border-radius: 10px; margin-bottom: 15px;">
                 <h3 style="margin: 0 0 10px 0; color: #0056b3;">👤 Dados Pessoais</h3>
-                <div class="info-row"><div class="info-label">CPF:</div><div class="info-value"><strong>${formatValue(d.cpf)}</strong></div></div>
+                <div class="info-row"><div class="info-label">CPF:</div><div class="info-value"><strong>${formatarCPF(d.cpf)}</strong></div></div>
                 <div class="info-row"><div class="info-label">Nome:</div><div class="info-value">${formatValue(d.nome)}</div></div>
                 <div class="info-row"><div class="info-label">Nascimento:</div><div class="info-value">${formatValue(d.nascimento)}</div></div>
                 <div class="info-row"><div class="info-label">Município:</div><div class="info-value">${formatValue(d.municipio)}</div></div>
@@ -126,18 +163,15 @@ function exibirResultado(result) {
                 <div class="info-row"><div class="info-label">Data Solicitação:</div><div class="info-value">${formatValue(d.data)}</div></div>
             </div>
             
-            <!-- Status -->
             <div style="background: #fff8f0; padding: 15px; border-radius: 10px; margin-bottom: 15px;">
                 <h3 style="margin: 0 0 10px 0; color: #e67e22;">📊 Status do Processo</h3>
                 <div class="info-row"><div class="info-label">Status:</div><div class="info-value"><span class="status-badge ${d.status === 'Aprovado' ? 'status-ok' : 'status-error'}">${formatValue(d.status)}</span></div></div>
-                <div class="info-row"><div class="info-label">Motivo:</div><div class="info-value">${formatValue(d.motivo)}</div></div>
                 <div class="info-row"><div class="info-label">Data Status:</div><div class="info-value">${formatValue(d.dataStatus)}</div></div>
-                <div class="info-row"><div class="info-label">Prazo quando Indeferido para Conserto:</div><div class="info-value">${formatValue(d.prazo)}</div></div>
-                <div class="info-row"><div class="info-label">Pagamento:</div><div class="info-value">${formatValue(d.pagamento)}</div></div>
+                <div class="info-row"><div class="info-label">Motivo:</div><div class="info-value">${formatValue(d.motivo)}</div></div>
+                <div class="info-row"><div class="info-label">Prazo para Conserto:</div><div class="info-value">${formatValue(d.prazo)} dias corridos</div></div>
                 <div class="info-row"><div class="info-label">Nº Carteira:</div><div class="info-value">${formatValue(d.numeroCarteira)}</div></div>
             </div>
             
-            <!-- Botões -->
             <div style="margin-top: 25px;">
                 ${botaoEnviarDocs}
                 <div style="display: flex; gap: 10px; flex-wrap: wrap;">
@@ -148,14 +182,18 @@ function exibirResultado(result) {
         </div>
     `;
     
-    // Adicionar event listener para o botão de enviar documentos
     if (statusIndeferido) {
-        const btnEnviarDocs = document.getElementById('btnEnviarDocs');
-        if (btnEnviarDocs) {
-            btnEnviarDocs.addEventListener('click', function() {
-                abrirFormularioDocumentos(d);
-            });
-        }
+        document.getElementById('btnEnviarDocs')?.addEventListener('click', () => {
+            // GARANTE QUE O MOTIVO VAI JUNTO
+            const dadosCompletos = {
+                cpf: d.cpf || '',
+                nome: d.nome || '',
+                status: d.status || '',
+                nascimento: d.nascimento || '',
+                motivo: d.motivo || '' // <--- GARANTE O MOTIVO
+            };
+            abrirFormularioDocumentos(dadosCompletos);
+        });
     }
 }
 
@@ -224,7 +262,7 @@ function escreverNaNovaAba(novaAba, result) {
                     <div class="dados-usuario">
                         <div style="background: #f0f7ff; padding: 15px; border-radius: 10px; margin-bottom: 15px;">
                             <h3 style="margin: 0 0 10px 0; color: #0056b3;">👤 Dados Pessoais</h3>
-                            <div class="info-row"><div class="info-label">CPF:</div><div class="info-value"><strong>${formatValue(d.cpf)}</strong></div></div>
+                            <div class="info-row"><div class="info-label">CPF:</div><div class="info-value"><strong>${formatarCPF(d.cpf)}</strong></div></div>
                             <div class="info-row"><div class="info-label">Nome:</div><div class="info-value">${formatValue(d.nome)}</div></div>
                             <div class="info-row"><div class="info-label">Nascimento:</div><div class="info-value">${formatValue(d.nascimento)}</div></div>
                             <div class="info-row"><div class="info-label">Município:</div><div class="info-value">${formatValue(d.municipio)}</div></div>
@@ -238,8 +276,12 @@ function escreverNaNovaAba(novaAba, result) {
                             <div class="info-row"><div class="info-label">Status:</div><div class="info-value"><span class="status-badge ${d.status === 'Aprovado' ? 'status-ok' : 'status-error'}">${formatValue(d.status)}</span></div></div>
                             <div class="info-row"><div class="info-label">Motivo:</div><div class="info-value">${formatValue(d.motivo)}</div></div>
                             <div class="info-row"><div class="info-label">Data Status:</div><div class="info-value">${formatValue(d.dataStatus)}</div></div>
-                            <div class="info-row"><div class="info-label">Prazo para Conserto:</div><div class="info-value">${formatValue(d.prazo)}</div></div>
-                            <div class="info-row"><div class="info-label">Pagamento:</div><div class="info-value">${formatValue(d.pagamento)}</div></div>
+                            <div class="info-row">
+                                <div class="info-label">Prazo para Conserto:</div>
+                                <div class="info-value">
+                                    ${formatValue(d.prazo)} dias corridos
+                                </div>
+                            </div>
                             <div class="info-row"><div class="info-label">Nº Carteira:</div><div class="info-value">${formatValue(d.numeroCarteira)}</div></div>
                         </div>
                         
@@ -271,10 +313,15 @@ function escreverNaNovaAba(novaAba, result) {
     novaAba.document.close();
 }
 
-// ==================== FORMULÁRIO DE ENVIO DE DOCUMENTOS (SELFIE OPCIONAL) ====================
+// ==================== ABRE O FORMULÁRIO EXTERNO ====================
 
 function abrirFormularioDocumentos(dadosUsuario) {
-    const url = 'https://script.google.com/macros/s/AKfycbxO3a3KbHj8naVTrrTRlKQcfHrElbQ54HloepIT2Cvd1kxWJXjsJyV225-3pPVBEB0/exec?form=true&cpf=' + encodeURIComponent(dadosUsuario.cpf) + '&nome=' + encodeURIComponent(dadosUsuario.nome) + '&status=' + encodeURIComponent(dadosUsuario.status) + '&nascimento=' + encodeURIComponent(dadosUsuario.nascimento);
+    const url = 'https://www.midiadg.com.br/sistin/atend/busca/envio.html?' + 
+                'cpf=' + encodeURIComponent(dadosUsuario.cpf || '') + 
+                '&nome=' + encodeURIComponent(dadosUsuario.nome || '') + 
+                '&status=' + encodeURIComponent(dadosUsuario.status || '') + 
+                '&nascimento=' + encodeURIComponent(dadosUsuario.nascimento || '') +
+                '&motivo=' + encodeURIComponent(dadosUsuario.motivo || ''); // <--- ADICIONADO
     window.open(url, '_blank');
 }
 
@@ -750,6 +797,26 @@ document.addEventListener('DOMContentLoaded', function() {
     const searchForm = document.getElementById('searchForm');
     const cpfInput = document.getElementById('cpf');
     const btnFechar = document.getElementById('btnFechar');
+    const dataInput = document.getElementById('dataNascimento');
+    if (dataInput) {
+        // Para PC e celular
+        dataInput.addEventListener('input', function(e) {
+            let valor = e.target.value;
+            let apenasNumeros = valor.replace(/\D/g, '');
+            if (apenasNumeros.length <= 8) {
+                e.target.value = formatarDataInput(apenasNumeros);
+            }
+        });
+        
+        // Especificamente para celular
+        dataInput.addEventListener('keyup', function(e) {
+            let valor = e.target.value;
+            let apenasNumeros = valor.replace(/\D/g, '');
+            if (apenasNumeros.length <= 8) {
+                e.target.value = formatarDataInput(apenasNumeros);
+            }
+        });
+    }
 
     if (searchForm) {
         searchForm.addEventListener('submit', async function(e) {
@@ -809,12 +876,3 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 });
-
-function formatarCPF(cpf) {
-    if (!cpf) return '---';
-    const cpfLimpo = cpf.toString().replace(/[^\d]/g, '');
-    if (cpfLimpo.length === 11) {
-        return cpfLimpo.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
-    }
-    return cpf;
-}
