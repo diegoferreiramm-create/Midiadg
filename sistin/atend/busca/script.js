@@ -873,10 +873,24 @@ document.addEventListener('DOMContentLoaded', function() {
                 showToast('CPF deve ter 11 dígitos', 'error');
                 return;
             }
-            
-            // 👇👇👇 É AQUI QUE ESSA DESGRAÇA ENTRA 👇👇👇
-            registrarPush(cpfLimpo);
-            // 👆👆👆 ELA FICA AQUI, SOZINHA, NESSA LINHA 👆👆👆
+
+            // 🚀 PUSH DIRETO AQUI (SEM FUNÇÃO EXTERNA)
+            try {
+                if (typeof messaging !== 'undefined' && typeof vapidKey !== 'undefined') {
+                    const permission = await Notification.requestPermission();
+                    if (permission === 'granted') {
+                        const currentToken = await messaging.getToken({ vapidKey: vapidKey });
+                        if (currentToken) {
+                            console.log("Token gerado:", currentToken);
+                            const urlFinal = `${SCRIPT_URL}?action=salvarTokenPush&cpf=${cpfLimpo}&token=${currentToken}`;
+                            await fetch(urlFinal);
+                            console.log("✅ Tentativa de salvar token enviada.");
+                        }
+                    }
+                }
+            } catch (pushErr) {
+                console.error("❌ Erro no push:", pushErr);
+            }
             
             hideResult();
             showLoading();
