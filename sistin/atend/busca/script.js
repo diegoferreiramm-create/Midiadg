@@ -974,6 +974,3 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 });
-```[cite: 2, 3]
-
-Atualize o `script.js` com esse código completo e veja se o `SyntaxError` desaparece.
