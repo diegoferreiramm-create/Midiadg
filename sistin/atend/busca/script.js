@@ -12,126 +12,47 @@ const firebaseConfig = {
 
 let messaging = null;
 const vapidKey = "BJQXCKiHjbjZtvBdbOWGRCZkAtkN7rUM3ItbQS8gAwbZhrUJL3F-KFbwV8XloJTVKICpfo0yt0exphTf7HwL8XY";
-let processandoConsulta = false;
 
-function inicializarFirebaseMessaging() {
-    try {
-        if (typeof firebase !== 'undefined') {
-            if (!firebase.apps.length) {
-                firebase.initializeApp(firebaseConfig);
-            }
-            if (!messaging && typeof firebase.messaging === 'function') {
-                messaging = firebase.messaging();
-            }
+try {
+    if (typeof firebase !== 'undefined') {
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
         }
-    } catch (firebaseInitErr) {
-        console.warn("⚠️ Firebase Messaging não disponível neste ambiente:", firebaseInitErr);
-        messaging = null;
-    }
-}
-
-inicializarFirebaseMessaging();
-
-// ==================== POP-UP E FUNÇÃO DE PUSH ====================
-function pedirPermissaoComPopup() {
-    return new Promise((resolve) => {
-        if (typeof Notification === 'undefined') {
-            resolve(false);
-            return;
+        if (typeof firebase.messaging === 'function') {
+            messaging = firebase.messaging();
         }
-
-        const anterior = document.getElementById('popupNotificacaoSimples');
-        if (anterior) anterior.remove();
-
-        const jaPermitido = Notification.permission === 'granted';
-        const jaNegado = Notification.permission === 'denied';
-
-        const box = document.createElement('div');
-        box.id = 'popupNotificacaoSimples';
-        box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:999999;padding:16px;';
-
-        box.innerHTML = `
-            <div style="background:#fff;color:#111;max-width:360px;width:100%;border-radius:14px;padding:20px;text-align:center;box-shadow:0 15px 40px rgba(0,0,0,0.35);font-family:sans-serif;">
-                <h3 style="margin:0 0 8px 0;font-size:1.1rem;">🔔 Notificações no aparelho</h3>
-                <p style="margin:0 0 16px 0;font-size:0.9rem;color:#444;">
-                    ${jaNegado
-                        ? 'As notificações estão bloqueadas no navegador para este site. Toque em <strong>OK</strong> para continuar a consulta.'
-                        : jaPermitido
-                            ? 'As notificações já estão ativas neste aparelho. Clique em <strong>OK</strong> para atualizar seu registro e consultar.'
-                            : 'Clique em <strong>OK</strong> para autorizar as notificações neste aparelho.'
-                    }
-                </p>
-                <div style="display:flex;gap:10px;">
-                    <button type="button" id="btnCancelarNotif" style="flex:1;padding:10px;border:1px solid #ccc;background:#f5f5f5;color:#333;border-radius:8px;font-weight:600;cursor:pointer;">Cancelar</button>
-                    <button type="button" id="btnOkNotif" style="flex:1;padding:10px;border:none;background:#16a34a;color:#fff;border-radius:8px;font-weight:700;cursor:pointer;">OK</button>
-                </div>
-            </div>
-        `;
-
-        document.body.appendChild(box);
-
-        document.getElementById('btnCancelarNotif').addEventListener('click', () => {
-            box.remove();
-            resolve(false);
-        });
-
-        document.getElementById('btnOkNotif').addEventListener('click', async () => {
-            box.remove();
-            try {
-                if (Notification.permission === 'granted') {
-                    resolve(true);
-                    return;
-                }
-                if (Notification.permission === 'denied') {
-                    resolve(false);
-                    return;
-                }
-                const perm = await Notification.requestPermission();
-                resolve(perm === 'granted');
-            } catch (e) {
-                console.error("❌ Erro ao pedir permissão:", e);
-                resolve(false);
-            }
-        });
-    });
-}
-
-async function obterServiceWorkerAtivo() {
-    if (!('serviceWorker' in navigator)) return null;
-    try {
-        await navigator.serviceWorker.register('/firebase-messaging-sw.js');
-        return await navigator.serviceWorker.ready;
-    } catch (swErr) {
-        console.warn("⚠️ Falha ao preparar Service Worker:", swErr);
-        return null;
     }
+} catch (firebaseInitErr) {
+    console.warn("⚠️ Firebase Messaging não disponível neste ambiente:", firebaseInitErr);
+    messaging = null;
 }
 
+// ==================== FUNÇÃO DE PUSH ====================
 async function registrarPush(cpfDoAluno) {
     try {
-        inicializarFirebaseMessaging();
-        if (typeof Notification === 'undefined') return;
+        const cpfLimpo = limparCPF(cpfDoAluno);
+        if (!cpfLimpo || cpfLimpo.length !== 11) return;
 
-        const aceitou = await pedirPermissaoComPopup();
-        if (!aceitou || Notification.permission !== 'granted') return;
-        if (!messaging) return;
+        let tokenParaSalvar = "";
 
-        const swReg = await obterServiceWorkerAtivo();
-        const tokenOptions = swReg
-            ? { vapidKey: vapidKey, serviceWorkerRegistration: swReg }
-            : { vapidKey: vapidKey };
+        if (window.AndroidApp && typeof window.AndroidApp.obterTokenFcm === 'function') {
+            tokenParaSalvar = (window.AndroidApp.obterTokenFcm() || "").trim();
+        }
 
-        const currentToken = await messaging.getToken(tokenOptions);
-        if (currentToken) {
-            console.log("Token gerado:", currentToken);
-            const urlFinal = `${SCRIPT_URL}?action=salvarTokenPush&cpf=${encodeURIComponent(cpfDoAluno)}&token=${encodeURIComponent(currentToken)}`;
-            const response = await fetch(urlFinal);
-            const data = await response.json().catch(() => ({}));
-            if (data.success) {
-                console.log("✅ Token salvo na coluna AB!");
-            } else {
-                console.warn("⚠️ Resposta ao salvar token:", data);
+        if (!tokenParaSalvar && messaging && typeof Notification !== 'undefined') {
+            const permission = await Notification.requestPermission();
+            if (permission === 'granted') {
+                tokenParaSalvar = ((await messaging.getToken({ vapidKey: vapidKey })) || "").trim();
             }
+        }
+
+        if (tokenParaSalvar) {
+            console.log("Token gerado:", tokenParaSalvar);
+            const urlFinal = `${SCRIPT_URL}?action=salvarTokenPush&cpf=${encodeURIComponent(cpfLimpo)}&token=${encodeURIComponent(tokenParaSalvar)}`;
+            const response = await fetch(urlFinal);
+            const data = await response.json();
+            if (data.success) console.log("✅ Token salvo na coluna AB!");
+            else console.error("❌ Erro ao salvar token:", data.erro);
         }
     } catch (err) {
         console.error("❌ Erro no processo de push:", err);
@@ -150,9 +71,11 @@ function formatarCPF(cpf) {
  
 function formatarDataInput(data) {
     if (!data) return '';
+    // Remove tudo que não é número
     let numeros = data.toString().replace(/\D/g, '');
     if (numeros.length > 8) numeros = numeros.slice(0, 8);
     
+    // Aplica as barras
     if (numeros.length >= 5) {
         return numeros.slice(0, 2) + '/' + numeros.slice(2, 4) + '/' + numeros.slice(4, 8);
     } else if (numeros.length >= 3) {
@@ -175,6 +98,9 @@ function formatarData(data) {
     }
     return data;
 }
+
+// URL para BUSCA (GET) e ENVIO (POST) - TUDO pelo Worker
+
 
 // ==================== FUNÇÕES DE INTERFACE ====================
 
@@ -221,6 +147,7 @@ async function buscarDados(cpf, dataNasc) {
     console.log('Buscando via Worker:', SCRIPT_URL);
     
     try {
+        // ✅ ADICIONA O action=buscarCarteiraPorCPFeData
         const urlGet = `${SCRIPT_URL}?cpf=${encodeURIComponent(cpfLimpo)}&dataNascimento=${encodeURIComponent(dataNasc)}&action=buscarCarteiraPorCPFeData`;
         console.log('URL:', urlGet);
         
@@ -240,7 +167,6 @@ async function buscarDados(cpf, dataNasc) {
         throw error;
     }
 }
-
 // ==================== EXIBIR RESULTADO (CORRIGIDA) ====================
 
 function exibirResultado(result) {
@@ -304,12 +230,13 @@ function exibirResultado(result) {
     
     if (statusIndeferido) {
         document.getElementById('btnEnviarDocs')?.addEventListener('click', () => {
+            // GARANTE QUE O MOTIVO VAI JUNTO
             const dadosCompletos = {
                 cpf: d.cpf || '',
                 nome: d.nome || '',
                 status: d.status || '',
                 nascimento: d.nascimento || '',
-                motivo: d.motivo || ''
+                motivo: d.motivo || '' // <--- GARANTE O MOTIVO
             };
             abrirFormularioDocumentos(dadosCompletos);
         });
@@ -353,6 +280,7 @@ function escreverNaNovaAba(novaAba, result) {
         return value;
     };
     
+    // Verifica se o status é indeferido
     const statusIndeferido = d.status === 'Solicitação Indeferida pela ARCE' || 
                               d.status === 'Solicitação Indeferida na Entidade Estudantil';
     
@@ -361,8 +289,6 @@ function escreverNaNovaAba(novaAba, result) {
             📎 Enviar Documentos Pendentes
         </button>
     ` : '';
-
-    const dadosCodificados = encodeURIComponent(JSON.stringify(d));
     
     novaAba.document.write(`
         <!DOCTYPE html>
@@ -417,14 +343,13 @@ function escreverNaNovaAba(novaAba, result) {
             </div>
             
             <script>
+                // Adiciona event listener para o botão de enviar documentos
                 const btnEnviar = document.getElementById('btnEnviarDocsNovaAba');
                 if (btnEnviar) {
                     btnEnviar.addEventListener('click', function() {
-                        const dadosObj = JSON.parse(decodeURIComponent('${dadosCodificados}'));
+                        // Fecha a aba atual e abre o formulário
                         window.close();
-                        if (window.opener && typeof window.opener.abrirFormularioDocumentos === 'function') {
-                            window.opener.abrirFormularioDocumentos(dadosObj);
-                        }
+                        window.opener.abrirFormularioDocumentos(${JSON.stringify(d)});
                     });
                 }
             </script>
@@ -442,11 +367,12 @@ function abrirFormularioDocumentos(dadosUsuario) {
                 '&nome=' + encodeURIComponent(dadosUsuario.nome || '') + 
                 '&status=' + encodeURIComponent(dadosUsuario.status || '') + 
                 '&nascimento=' + encodeURIComponent(dadosUsuario.nascimento || '') +
-                '&motivo=' + encodeURIComponent(dadosUsuario.motivo || '');
+                '&motivo=' + encodeURIComponent(dadosUsuario.motivo || ''); // <--- ADICIONADO
     window.open(url, '_blank');
 }
 
 function gerarHTMLFormularioOriginal(dadosUsuario) {
+    // TODO o seu HTML original, apenas com um botão de fechar adicionado
     return `
         <!DOCTYPE html>
         <html>
@@ -759,6 +685,7 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                     let stream = null;
                     let selfieTirada = false;
                     
+                    // Verificar menor de idade
                     const nascimento = '${dadosUsuario.nascimento}';
                     let anoNasc = 0;
                     if (nascimento.includes('/')) {
@@ -866,6 +793,14 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
                             return;
                         }
                         
+                        const dados = {
+                            cpf: '${dadosUsuario.cpf}',
+                            nome: '${dadosUsuario.nome}',
+                            status: '${dadosUsuario.status}',
+                            selfie: selfieInput.value || '',
+                            arquivos: arquivos
+                        };
+                        
                         try {
                             const dadosEnvio = {
                                 acao: 'enviar_documentos',
@@ -878,7 +813,7 @@ function gerarHTMLFormularioOriginal(dadosUsuario) {
 
                             const resp = await fetch('${SCRIPT_URL}', {
                                 method: 'POST',
-                                mode: 'cors',
+                                mode: 'cors',  // 👈 ADICIONE ESTA LINHA
                                 headers: { 'Content-Type': 'application/json' },
                                 body: JSON.stringify(dadosEnvio)
                             });
@@ -909,8 +844,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const cpfInput = document.getElementById('cpf');
     const btnFechar = document.getElementById('btnFechar');
     const dataInput = document.getElementById('dataNascimento');
-
     if (dataInput) {
+        // Para PC e celular
         dataInput.addEventListener('input', function(e) {
             let valor = e.target.value;
             let apenasNumeros = valor.replace(/\D/g, '');
@@ -919,6 +854,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
         
+        // Especificamente para celular
         dataInput.addEventListener('keyup', function(e) {
             let valor = e.target.value;
             let apenasNumeros = valor.replace(/\D/g, '');
@@ -931,8 +867,6 @@ document.addEventListener('DOMContentLoaded', function() {
     if (searchForm) {
         searchForm.addEventListener('submit', async function(e) {
             e.preventDefault();
-
-            if (processandoConsulta) return;
             
             const cpfValue = cpfInput ? cpfInput.value : '';
             const dataNascValue = dataInput ? dataInput.value : '';
@@ -948,14 +882,17 @@ document.addEventListener('DOMContentLoaded', function() {
                 return;
             }
 
-            processandoConsulta = true;
-            
+            // 🚀 PUSH DIRETO AQUI (COM PROTEÇÃO PARA NÃO TRAVAR A BUSCA)
             try {
                 await registrarPush(cpfLimpo);
-
-                hideResult();
-                showLoading();
-
+            } catch (pushErr) {
+                console.error("❌ Erro no push:", pushErr);
+            }
+            
+            hideResult();
+            showLoading();
+            
+            try {
                 const resultado = await buscarDados(cpfLimpo, dataNascValue);
                 exibirResultado(resultado);
                 showResult();
@@ -970,7 +907,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 console.error(error);
             } finally {
                 hideLoading();
-                processandoConsulta = false;
             }
         });
     }
