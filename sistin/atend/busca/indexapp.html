@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f6b3a" />
+  <title>Menu de Atendimento - ASESC / MidiaDG</title>
+  <style>
+    :root {
+      --verde-asesc: #0f6b3a;
+      --verde-escuro: #094726;
+      --amarelo-asesc: #f5c400;
+      --azul-midiadg: #1b8ef2;
+      --roxo-midiadg: #7b4dff;
+      --verde-midiadg: #52c41a;
+      --fundo-topo: #f4f8f5;
+      --fundo-baixo: #eef3f8;
+      --texto-principal: #16202a;
+      --texto-secundario: #4b5b6b;
+      --branco: #ffffff;
+      --sombra-card: 0 8px 22px rgba(15, 107, 58, 0.12);
+      --sombra-ativa: 0 14px 28px rgba(15, 107, 58, 0.24);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      min-height: 100%;
+      width: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: var(--texto-principal);
+      background: linear-gradient(180deg, var(--fundo-topo) 0%, #ffffff 52%, var(--fundo-baixo) 100%);
+      overflow-x: hidden;
+    }
+
+    .app-container {
+      min-height: 100dvh;
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 20px 18px 96px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      position: relative;
+    }
+
+    /* Logo ASESC centralizada no topo */
+    .header-logo {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      margin-bottom: 24px;
+      padding-top: 4px;
+    }
+
+    .header-logo img {
+      width: 108px;
+      height: 108px;
+      object-fit: contain;
+      border-radius: 50%;
+      background: var(--branco);
+      padding: 6px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+      border: 2px solid rgba(15, 107, 58, 0.18);
+    }
+
+    .header-subtitle {
+      margin-top: 10px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--verde-asesc);
+    }
+
+    /* Menu de botões padrão para celular */
+    .menu-lista {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      width: 100%;
+    }
+
+    .menu-btn {
+      width: 100%;
+      border: 2px solid rgba(15, 107, 58, 0.16);
+      background: var(--branco);
+      color: var(--texto-principal);
+      border-radius: 16px;
+      padding: 16px 18px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      text-decoration: none;
+      box-shadow: var(--sombra-card);
+      transform: scale(1);
+      transform-origin: center;
+      transition:
+        transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+        background 0.24s ease,
+        color 0.24s ease,
+        border-color 0.24s ease,
+        box-shadow 0.24s ease;
+    }
+
+    .menu-btn:hover,
+    .menu-btn:focus-visible,
+    .menu-btn.is-active {
+      transform: scale(1.035);
+      background: linear-gradient(135deg, var(--verde-asesc) 0%, var(--verde-escuro) 100%);
+      color: var(--branco);
+      border-color: var(--amarelo-asesc);
+      box-shadow: var(--sombra-ativa);
+      outline: none;
+    }
+
+    .menu-btn-texto {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .menu-btn-titulo {
+      font-size: 0.98rem;
+      font-weight: 800;
+      line-height: 1.25;
+      letter-spacing: 0.01em;
+    }
+
+    .menu-btn-desc {
+      font-size: 0.8rem;
+      line-height: 1.3;
+      color: var(--texto-secundario);
+      transition: color 0.24s ease;
+    }
+
+    .menu-btn:hover .menu-btn-desc,
+    .menu-btn:focus-visible .menu-btn-desc,
+    .menu-btn.is-active .menu-btn-desc {
+      color: rgba(255, 255, 255, 0.9);
+    }
+
+    .menu-btn-seta {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--verde-asesc);
+      transition: transform 0.24s ease, color 0.24s ease;
+      flex-shrink: 0;
+    }
+
+    .menu-btn:hover .menu-btn-seta,
+    .menu-btn:focus-visible .menu-btn-seta,
+    .menu-btn.is-active .menu-btn-seta {
+      color: var(--amarelo-asesc);
+      transform: translateX(4px);
+    }
+
+    /* Logo MidiaDG fixa no canto inferior direito */
+    .footer-logo-right {
+      position: fixed;
+      right: 14px;
+      bottom: 14px;
+      z-index: 20;
+      background: rgba(255, 255, 255, 0.96);
+      border: 1.5px solid rgba(27, 142, 242, 0.28);
+      border-radius: 12px;
+      padding: 6px 12px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 46px;
+    }
+
+    .footer-logo-right img {
+      height: 34px;
+      width: auto;
+      max-width: 128px;
+      object-fit: contain;
+      display: block;
+    }
+
+    .midiadg-fallback {
+      font-size: 0.95rem;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      background: linear-gradient(90deg, var(--azul-midiadg), var(--roxo-midiadg), var(--verde-midiadg));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      display: none;
+      user-select: none;
+    }
+  </style>
+</head>
+<body>
+  <main class="app-container">
+    <!-- Logo ASESC no topo centralizada -->
+    <header class="header-logo">
+      <img
+        id="imgAsesc"
+        src="logo_asesc.jpeg"
+        alt="Logo ASESC - Associação dos Estudantes do Estado do Ceará"
+      />
+      <span class="header-subtitle">Atendimento Estudantil</span>
+    </header>
+
+    <!-- Menu principal -->
+    <nav class="menu-lista" aria-label="Menu principal">
+      <!-- Botão 1: vai direto para busca.html -->
+      <a href="busca.html" class="menu-btn">
+        <span class="menu-btn-texto">
+          <span class="menu-btn-titulo">CONSULTAR CARTEIRA MACRORREGIÃO</span>
+          <span class="menu-btn-desc">Acesse a consulta e o envio de documentação</span>
+        </span>
+        <span class="menu-btn-seta" aria-hidden="true">›</span>
+      </a>
+
+      <!-- Botão 2 -->
+      <a
+        href="https://asesf.org.br/solicite-e-consulte-sua-carteira-de-estudante-intermunicipal-do-interior-do-estado-do-ceara-2/"
+        class="menu-btn"
+      >
+        <span class="menu-btn-texto">
+          <span class="menu-btn-titulo">DOCUMENTAÇÕES NECESSARIAS E SOLICITAR</span>
+          <span class="menu-btn-desc">Requisitos e solicitação da carteira estudantil</span>
+        </span>
+        <span class="menu-btn-seta" aria-hidden="true">›</span>
+      </a>
+
+      <!-- Botão 3 -->
+      <a
+        href="https://asesf.org.br/postos-de-atendimento/"
+        class="menu-btn"
+      >
+        <span class="menu-btn-texto">
+          <span class="menu-btn-titulo">POSTOS DE ATENDIMENTO</span>
+          <span class="menu-btn-desc">Locais e endereços presenciais de atendimento</span>
+        </span>
+        <span class="menu-btn-seta" aria-hidden="true">›</span>
+      </a>
+    </nav>
+  </main>
+
+  <!-- Logo MidiaDG no canto inferior direito -->
+  <footer id="footerMidiaDG" class="footer-logo-right" aria-label="MidiaDG">
+    <img id="imgMidiaDG" src="logosite.png" alt="Logo MidiaDG" />
+    <span id="fallbackMidiaDG" class="midiadg-fallback">MidiaDG</span>
+  </footer>
+
+  <script>
+    // Tenta caminhos alternativos caso a imagem esteja com outra capitalização ou subpasta
+    function configurarFallbackImagem(imgEl, caminhosAlternativos, onFalhaTotal) {
+      let indice = 0;
+      imgEl.addEventListener("error", () => {
+        if (indice < caminhosAlternativos.length) {
+          imgEl.src = caminhosAlternativos[indice++];
+        } else {
+          imgEl.style.display = "none";
+          if (typeof onFalhaTotal === "function") {
+            onFalhaTotal();
+          }
+        }
+      });
+    }
+
+    const imgAsesc = document.getElementById("imgAsesc");
+    configurarFallbackImagem(imgAsesc, [
+      "./logo_asesc.jpeg",
+      "logo_asesc.jpg",
+      "img/logo_asesc.jpeg",
+      "assets/logo_asesc.jpeg"
+    ]);
+
+    const imgMidiaDG = document.getElementById("imgMidiaDG");
+    const fallbackMidiaDG = document.getElementById("fallbackMidiaDG");
+    configurarFallbackImagem(
+      imgMidiaDG,
+      [
+        "./logosite.png",
+        "Logosite.png",
+        "logo-midiadg.png",
+        "img/logosite.png",
+        "assets/logosite.png"
+      ],
+      () => {
+        fallbackMidiaDG.style.display = "inline-block";
+      }
+    );
+
+    // Garante feedback visual imediato ao encostar o dedo em telas touch
+    const botoesInterativos = document.querySelectorAll(".menu-btn");
+    botoesInterativos.forEach((el) => {
+      el.addEventListener("touchstart", () => {
+        el.classList.add("is-active");
+      }, { passive: true });
+
+      const removerAtivo = () => {
+        el.classList.remove("is-active");
+      };
+
+      el.addEventListener("touchend", removerAtivo, { passive: true });
+      el.addEventListener("touchcancel", removerAtivo, { passive: true });
+    });
+  </script>
+</body>
+</html>
