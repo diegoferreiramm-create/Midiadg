@@ -22,7 +22,7 @@
       --sombra-ativa: 0 14px 28px rgba(15, 107, 58, 0.24);
     }
 
-    * {
+    *, *::before, *::after {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
@@ -69,6 +69,22 @@
       padding: 6px;
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
       border: 2px solid rgba(15, 107, 58, 0.18);
+    }
+
+    .asesc-fallback {
+      width: 108px;
+      height: 108px;
+      border-radius: 50%;
+      background: var(--branco);
+      border: 2px solid rgba(15, 107, 58, 0.25);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.15rem;
+      font-weight: 900;
+      color: var(--verde-asesc);
+      letter-spacing: 0.04em;
     }
 
     .header-subtitle {
@@ -210,9 +226,10 @@
     <header class="header-logo">
       <img
         id="imgAsesc"
-        src="logo_asesc.jpeg"
+        src="imag/logo_asesc.jpeg"
         alt="Logo ASESC - Associação dos Estudantes do Estado do Ceará"
       />
+      <span id="fallbackAsesc" class="asesc-fallback">ASESC</span>
       <span class="header-subtitle">Atendimento Estudantil</span>
     </header>
 
@@ -276,12 +293,22 @@
     }
 
     const imgAsesc = document.getElementById("imgAsesc");
-    configurarFallbackImagem(imgAsesc, [
-      "./logo_asesc.jpeg",
-      "logo_asesc.jpg",
-      "img/logo_asesc.jpeg",
-      "assets/logo_asesc.jpeg"
-    ]);
+    const fallbackAsesc = document.getElementById("fallbackAsesc");
+    configurarFallbackImagem(
+      imgAsesc,
+      [
+        "https://www.midiadg.com.br/imag/logo_asesc.jpeg",
+        "./imag/logo_asesc.jpeg",
+        "logo_asesc.jpeg",
+        "./logo_asesc.jpeg",
+        "logo_asesc.jpg",
+        "img/logo_asesc.jpeg",
+        "assets/logo_asesc.jpeg"
+      ],
+      () => {
+        fallbackAsesc.style.display = "flex";
+      }
+    );
 
     const imgMidiaDG = document.getElementById("imgMidiaDG");
     const fallbackMidiaDG = document.getElementById("fallbackMidiaDG");
